@@ -1,0 +1,39 @@
+# Build outputs
+*.iml
+.gradle/
+.kotlin/
+/build
+app/build/
+/captures
+.externalNativeBuild
+.cxx
+
+# IDE
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Machine-local configuration (set your own SDK path / JVM)
+local.properties
+
+# Release signing material - never publish keys or passwords
+keystore.properties
+release.keystore
+*.jks
+
+# Working notes and captures (local only)
+/*.png
+/*.jpg
+/*dump.xml
+/aidlc-docs/
+/.aidlc-rule-details/
+/GEMINI.md
+/critics.md
+/primary_prompt.md
+/ui_ux.md
+
+# Prebuilt release APKs are published on purpose
+!releases/*.apk

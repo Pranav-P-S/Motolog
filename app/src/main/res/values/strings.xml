@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MotoLog</string>
+
+    <!-- Common actions -->
+    <string name="action_ok">OK</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_close">Close</string>
+    <string name="action_change">Change</string>
+    <string name="action_remove">Remove</string>
+    <string name="action_apply">Apply</string>
+    <string name="action_ignore">Ignore</string>
+    <string name="action_open_manual">Open Workshop Manual (Offline)</string>
+    <string name="action_export_pdf">Export Formatted PDF Service Ledger</string>
+    <string name="action_export_csv">Export CSV</string>
+    <string name="action_import_csv">Import CSV</string>
+    <string name="action_full_backup">Full Backup (JSON)</string>
+    <string name="action_restore_backup">Restore From Backup</string>
+
+    <!-- App lock -->
+    <string name="lock_title">MotoLog is Locked</string>
+    <string name="lock_hint">Biometric authentication required to access records.</string>
+    <string name="lock_unlock">Unlock</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_fuel">Fuel</string>
+    <string name="nav_fuel_cd">Fuel</string>
+    <string name="nav_service">Service</string>
+    <string name="nav_service_cd">Maintenance</string>
+    <string name="nav_costs">Costs</string>
+    <string name="nav_costs_cd">TCO</string>
+    <string name="nav_tyres">Tyres</string>
+    <string name="nav_tyres_cd">Tyres</string>
+
+    <!-- Dashboard -->
+    <string name="dash_switch_hint">Tap to switch vehicle ▼</string>
+    <string name="dash_settings_cd">Settings</string>
+    <string name="dash_log_fuel_cd">Log Fuel</string>
+    <string name="dash_history_title">Fuel Logs History</string>
+    <string name="dash_recent_logs">Recent Logs</string>
+    <string name="dash_empty_title">No fuel entries yet.</string>
+    <string name="dash_empty_hint">Tap the gas pump button to log your first fill-up!</string>
+    <string name="dash_metric_odometer">CURRENT ODOMETER</string>
+    <string name="dash_metric_efficiency">AVG EFFICIENCY</string>
+    <string name="dash_metric_spent">Total Spent</string>
+    <string name="dash_metric_cost_distance">Cost / Distance</string>
+    <string name="dash_metric_fuel">Total Fuel</string>
+    <string name="dash_trend_title">EFFICIENCY TREND</string>
+    <string name="dash_trend_worst">Worst %1$.1f %2$s</string>
+    <string name="dash_trend_avg">Avg %1$.1f</string>
+    <string name="dash_trend_best">Best %1$.1f %2$s</string>
+    <string name="dash_octane_title">OCTANE &amp; FUEL GRADE EFFICIENCY</string>
+    <string name="dash_octane_fills">\u0020(%1$d fills)</string>
+    <string name="dash_delete_title">Delete Fuel Log?</string>
+    <string name="dash_delete_message">This permanently removes the fill-up and recalculates all averages.</string>
+    <string name="dash_delete_cd">Delete entry</string>
+
+    <!-- Badges -->
+    <string name="badge_missed">Missed Fill</string>
+    <string name="badge_partial">Partial</string>
+    <string name="badge_spike">Spike</string>
+
+    <!-- Fuel entry -->
+    <string name="fuel_title_new">New Fuel Log</string>
+    <string name="fuel_title_edit">Edit Fuel Log</string>
+    <string name="fuel_camera_cd">Attach Receipt Photo</string>
+    <string name="fuel_log_date">Log Date</string>
+    <string name="fuel_mode_odometer">Input Mode: Total Odometer</string>
+    <string name="fuel_mode_trip">Input Mode: Trip Distance</string>
+    <string name="fuel_switch_trip">Switch to Trip</string>
+    <string name="fuel_switch_odometer">Switch to Odometer</string>
+    <string name="fuel_odometer_label">Total Odometer (%1$s)</string>
+    <string name="fuel_trip_label">Trip Distance (%1$s)</string>
+    <string name="fuel_error_odo">Enter the odometer reading</string>
+    <string name="fuel_error_trip">Enter the trip distance</string>
+    <string name="fuel_volume_label">Volume (%1$s)</string>
+    <string name="fuel_price_label">Total Price (%1$s)</string>
+    <string name="fuel_error_volume">Volume is required (or mark as missed fill-up)</string>
+    <string name="fuel_grade_label">Fuel Grade &amp; Octane Rating</string>
+    <string name="fuel_full_tank">Full Tank Fill-Up</string>
+    <string name="fuel_full_tank_hint">Enables full-to-full consumption calculation</string>
+    <string name="fuel_missed">Missed Previous Fill-Up</string>
+    <string name="fuel_missed_hint">Resets baseline without skewing running averages</string>
+    <string name="fuel_receipt_attached">Receipt photo attached</string>
+    <string name="fuel_scanning">Reading receipt…</string>
+    <string name="fuel_station_label">Station / Location (Optional)</string>
+    <string name="fuel_gps_cd">Tag Station GPS</string>
+    <string name="fuel_notes_label">Notes (Optional)</string>
+    <string name="fuel_save">Save Fuel Log</string>
+    <string name="fuel_update">Update Fuel Log</string>
+
+    <!-- Receipt scan review -->
+    <string name="ocr_title">Detected on Receipt</string>
+    <string name="ocr_row_odometer">Odometer: %1$s</string>
+    <string name="ocr_row_volume">Volume: %1$s</string>
+    <string name="ocr_row_rate">Price per liter: %1$s</string>
+    <string name="ocr_row_total">Total: %1$s</string>
+    <string name="ocr_review_hint">Review the values, then apply the ones you want to keep.</string>
+
+    <!-- Maintenance -->
+    <string name="maint_title">Maintenance &amp; Service</string>
+    <string name="maint_add_cd">Add Custom Task</string>
+    <string name="maint_storage_title">Seasonal Storage Mode</string>
+    <string name="maint_storage_hint">Pauses time-based reminders for winter layup</string>
+    <string name="maint_storage_checklist">Winterization Storage Prep Checklist:</string>
+    <string name="maint_check_fuel_stabilizer">Fuel stabilizer added &amp; circulated</string>
+    <string name="maint_check_battery_tender">Smart battery tender connected</string>
+    <string name="maint_check_tyres">Tyres over-inflated (+5 PSI) to avoid flat spots</string>
+    <string name="maint_chip_overdue">Overdue: %1$d</string>
+    <string name="maint_chip_due_soon">Due Soon: %1$d</string>
+    <string name="maint_chip_healthy">Healthy: %1$d</string>
+    <string name="maint_status_overdue">OVERDUE</string>
+    <string name="maint_status_soon">SERVICE SOON</string>
+    <string name="maint_status_ok">OPERATIONAL</string>
+    <string name="maint_part">Part: %1$s</string>
+    <string name="maint_notes">Notes: %1$s</string>
+    <string name="maint_due_in">Due in %1$,.0f %2$s</string>
+    <string name="maint_overdue_by">%1$,.0f %2$s overdue!</string>
+    <string name="maint_interval">Interval: %1$,.0f %2$s</string>
+    <string name="maint_mark_done">Service Done</string>
+    <string name="maint_delete_title">Delete Task?</string>
+    <string name="maint_delete_message">&quot;%1$s&quot; and its service history will be permanently removed.</string>
+    <string name="maint_history_title">Recent Service History</string>
+    <string name="maint_history_deleted_task">Removed task</string>
+    <string name="maint_dialog_add">Add Service Task</string>
+    <string name="maint_dialog_edit">Edit Task</string>
+    <string name="maint_field_name">Task Name</string>
+    <string name="maint_field_interval_km">Interval (km)</string>
+    <string name="maint_field_interval_months">Months</string>
+    <string name="maint_field_part_number">Part Number (e.g. KN-204)</string>
+    <string name="maint_field_notes">Technician Notes</string>
+
+    <!-- TCO -->
+    <string name="tco_title">Total Cost of Ownership (TCO)</string>
+    <string name="tco_add_cd">Add Expense</string>
+    <string name="tco_breakdown_title">OWNERSHIP COST BREAKDOWN</string>
+    <string name="tco_fuel_total">Fuel Total:</string>
+    <string name="tco_expenses_total">Recurring &amp; Other Expenses:</string>
+    <string name="tco_grand_total">Grand Total TCO:</string>
+    <string name="tco_true_cost">True Cost / %1$s:</string>
+    <string name="tco_recorded_header">Recorded Expenses</string>
+    <string name="tco_empty_hint">No recurring expenses logged yet (insurance, taxes, tolls, parking, fines). Tap + to log one.</string>
+    <string name="tco_delete_title">Delete Expense?</string>
+    <string name="tco_delete_message">This %1$s expense will be permanently removed from the TCO summary.</string>
+    <string name="tco_dialog_title">Log Ownership Expense</string>
+    <string name="tco_field_category">Expense Category</string>
+    <string name="tco_field_amount">Amount (%1$s)</string>
+    <string name="tco_field_notes">Notes (e.g. Policy #, Toll pass)</string>
+
+    <!-- Tyres -->
+    <string name="tyre_title">Tyre Pressure Management</string>
+    <string name="tyre_unit_toggle">Unit: %1$s</string>
+    <string name="tyre_quick_title">QUICK TYRE CHECK</string>
+    <string name="tyre_recommended">Factory recommended: Front %1$d PSI | Rear %2$d PSI</string>
+    <string name="tyre_front_label">Front (%1$s)</string>
+    <string name="tyre_rear_label">Rear (%1$s)</string>
+    <string name="tyre_mileage_label">Mileage (%1$s)</string>
+    <string name="tyre_log_action">Log Current Pressures</string>
+    <string name="tyre_history_header">Pressure History</string>
+    <string name="tyre_empty_hint">No tyre logs recorded yet. Check your cold tyre pressures before every long ride.</string>
+    <string name="tyre_history_row">Front: %1$.1f %2$s | Rear: %3$.1f %4$s</string>
+    <string name="tyre_history_meta">%1$s • %2$s %3$s</string>
+    <string name="tyre_delete_title">Delete Pressure Log?</string>
+    <string name="tyre_delete_message">This tyre pressure log will be permanently removed.</string>
+
+    <!-- Vehicles -->
+    <string name="vehicle_title_welcome">Welcome to MotoLog</string>
+    <string name="vehicle_title_add">Add Motorcycle</string>
+    <string name="vehicle_title_edit">Edit Motorcycle</string>
+    <string name="vehicle_welcome_hint">Set up your motorcycle profile to begin tracking fuel efficiency, service intervals, and total cost.</string>
+    <string name="vehicle_details_header">Vehicle Details</string>
+    <string name="vehicle_field_make">Make (e.g. Yamaha, Honda)</string>
+    <string name="vehicle_field_model">Model (e.g. MT-07, CB500X)</string>
+    <string name="vehicle_field_year">Year</string>
+    <string name="vehicle_field_odometer">Odometer (km)</string>
+    <string name="vehicle_tank_header">Fuel Tank Capacity &amp; Usable Reserve</string>
+    <string name="vehicle_field_tank">Total Tank (L)</string>
+    <string name="vehicle_field_reserve">Reserve (L)</string>
+    <string name="vehicle_pressure_header">Recommended Tyre Pressures (Cold)</string>
+    <string name="vehicle_field_front_psi">Front (PSI)</string>
+    <string name="vehicle_field_rear_psi">Rear (PSI)</string>
+    <string name="vehicle_manual_header">Offline Workshop Manual (Optional)</string>
+    <string name="vehicle_manual_pick">Attach PDF Service Manual</string>
+    <string name="vehicle_manual_attached">Manual attached — tap to replace</string>
+    <string name="vehicle_save_new">Save Profile &amp; Launch</string>
+    <string name="vehicle_save_edit">Save Changes</string>
+    <string name="vehicle_odo_line">%1$,d km on the clock</string>
+    <string name="vehicle_edit_cd">Edit vehicle</string>
+    <string name="vehicle_delete_cd">Delete vehicle</string>
+    <string name="vehicle_delete_title">Delete Vehicle?</string>
+    <string name="vehicle_delete_message">All fuel logs, service tasks, expenses and pressure logs for the %1$s %2$s will be permanently removed.</string>
+    <string name="picker_title">Select Motorcycle</string>
+    <string name="picker_vehicle_row">%1$d %2$s %3$s (%4$,d km)</string>
+    <string name="picker_add_another">+ Add Another</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings &amp; Preferences</string>
+    <string name="settings_section_vehicles">Vehicle Profiles</string>
+    <string name="settings_section_theme">Theme &amp; Display</string>
+    <string name="settings_section_controls">Controls &amp; Ergonomics</string>
+    <string name="settings_section_units">Units &amp; Localization</string>
+    <string name="settings_section_data">Data Portability &amp; Resilience</string>
+    <string name="setting_theme_title">Color Theme</string>
+    <string name="setting_theme_subtitle">AMOLED Pitch Black, Dark, Light, or System</string>
+    <string name="setting_dynamic_title">Material You Dynamic Colors</string>
+    <string name="setting_dynamic_subtitle">Extract accent colors from system wallpaper</string>
+    <string name="setting_haptics_title">Haptic &amp; Vibration Feedback</string>
+    <string name="setting_haptics_subtitle">Tactile micro-interaction feedback on taps</string>
+    <string name="setting_biometric_title">Biometric / Local App Lock</string>
+    <string name="setting_biometric_subtitle">Gate odometer, cost, and location records</string>
+    <string name="setting_startup_title">Custom Startup Screen</string>
+    <string name="setting_startup_subtitle">Screen loaded immediately on launch</string>
+    <string name="setting_distance_title">Distance Unit</string>
+    <string name="setting_distance_subtitle">Applied globally to odometer and trip calculations</string>
+    <string name="setting_volume_title">Volume Unit</string>
+    <string name="setting_volume_subtitle">Applied globally to fuel logs and calculations</string>
+    <string name="setting_consumption_title">Consumption Unit</string>
+    <string name="setting_consumption_subtitle">Efficiency display: km/L, L/100km, or MPG</string>
+    <string name="setting_pressure_title">Pressure Unit</string>
+    <string name="setting_pressure_subtitle">Tyre pressure display unit</string>
+    <string name="setting_currency_title">Currency Symbol</string>
+    <string name="setting_currency_subtitle">Display symbol for fuel and maintenance costs</string>
+    <string name="setting_date_title">Date Format</string>
+    <string name="setting_date_subtitle">Log card and report formatting</string>
+
+    <!-- Toasts -->
+    <string name="toast_pdf_exported">PDF Service Ledger exported successfully</string>
+    <string name="toast_csv_exported">Fuelio CSV exported successfully</string>
+    <string name="toast_import_ok">Imported %1$d fuel entries</string>
+    <string name="toast_import_dedup">Imported %1$d entries, skipped %2$d duplicates</string>
+    <string name="toast_import_empty">No valid fuel entries found in file</string>
+    <string name="toast_backup_done">Full backup saved</string>
+    <string name="toast_backup_failed">Backup failed — could not write the file</string>
+    <string name="toast_restore_invalid">That file is not a MotoLog backup</string>
+    <string name="toast_restore_done">Backup restored</string>
+    <string name="toast_restore_failed">Restore failed — the file could not be applied</string>
+    <string name="toast_no_pdf_viewer">No PDF viewer app installed</string>
+
+    <!-- Restore confirmation -->
+    <string name="restore_confirm_title">Restore Backup?</string>
+    <string name="restore_confirm_message">This replaces ALL current data with the backup:\n\n%1$d vehicles\n%2$d fuel entries\n%3$d service tasks\n%4$d expenses\n%5$d tyre logs\n%6$d service history entries</string>
+    <string name="restore_confirm_action">Replace Everything</string>
+
+    <!-- Widget -->
+    <string name="widget_default_title">MotoLog</string>
+    <string name="widget_odometer_caption">ODOMETER</string>
+    <string name="widget_odometer_value">%1$,d km</string>
+    <string name="widget_odometer_placeholder">-- km</string>
+    <string name="widget_next_caption">NEXT SERVICE</string>
+    <string name="widget_next_placeholder">-- due</string>
+    <string name="widget_next_km">%1$s: %2$,d km</string>
+    <string name="widget_next_overdue">%1$s: %2$,d km overdue</string>
+    <string name="widget_all_clear">All Clear</string>
+    <string name="widget_tap_to_add">MotoLog - Tap to Add</string>
+</resources>

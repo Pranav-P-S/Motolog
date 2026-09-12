@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Offline workshop manuals copied into internal storage -->
+    <files-path name="manuals" path="manuals/" />
+    <!-- Receipt photos captured by the camera and stored in the vault -->
+    <files-path name="receipts" path="receipts/" />
+    <!-- Temporary camera capture files -->
+    <cache-path name="camera" path="camera/" />
+</paths>
