@@ -49,10 +49,14 @@ object MaintenanceScheduler {
         // Overdue: remaining distance <= 0 OR (time expired AND interval has a time component AND not in storage mode)
         // Near service: remaining distance <= 200 km (or <= 15% of interval) OR (remaining days <= 14 AND not in storage mode)
         // Healthy: otherwise
-        val isDistanceOverdue = remainingDistance <= 0.0
+        // intervalKm == 0 means the task has NO distance component: without
+        // this guard a time-only task reports OVERDUE forever (0 - traveled <= 0).
+        val hasDistanceInterval = task.intervalKm > 0
+        val isDistanceOverdue = hasDistanceInterval && remainingDistance <= 0.0
         val isTimeOverdue = hasTimeInterval && !isStorageMode && remainingDays <= 0
 
-        val isDistanceNear = remainingDistance <= 200.0 || (remainingDistance <= task.intervalKm * 0.15)
+        val isDistanceNear = hasDistanceInterval &&
+            (remainingDistance <= 200.0 || (remainingDistance <= task.intervalKm * 0.15))
         val isTimeNear = hasTimeInterval && !isStorageMode && remainingDays <= 14
 
         val urgency = when {
@@ -107,7 +111,10 @@ object MaintenanceScheduler {
         tasks: List<MaintenanceTaskEntity>,
         currentOdometerKm: Double
     ): MaintenanceTaskEntity? {
-        return tasks.minByOrNull { task ->
+        // Time-only tasks have no meaningful "km to next service": exclude them
+        // from the distance-ranked pick (they'd always sort as most-negative).
+        val distanceTasks = tasks.filter { it.intervalKm > 0 }
+        return distanceTasks.minByOrNull { task ->
             task.intervalKm - (currentOdometerKm - task.lastPerformedOdometerKm)
         }
     }

@@ -46,10 +46,10 @@ class MotoLogRepository(private val database: MotoLogDatabase) {
     suspend fun getFuelEntriesSync(vehicleId: Long): List<FuelEntryEntity> =
         fuelEntryDao.getFuelEntriesForVehicleSync(vehicleId)
 
-    suspend fun insertFuelEntry(entry: FuelEntryEntity): Long {
+    suspend fun insertFuelEntry(entry: FuelEntryEntity): Long = database.withTransaction {
         val id = fuelEntryDao.insertEntry(entry)
         cascadeRecalculator.recalculateForVehicle(entry.vehicleId)
-        return id
+        id
     }
 
     /**
@@ -58,16 +58,18 @@ class MotoLogRepository(private val database: MotoLogDatabase) {
      */
     suspend fun insertFuelEntries(entries: List<FuelEntryEntity>) {
         if (entries.isEmpty()) return
-        fuelEntryDao.insertEntries(entries)
-        cascadeRecalculator.recalculateForVehicle(entries.first().vehicleId)
+        database.withTransaction {
+            fuelEntryDao.insertEntries(entries)
+            cascadeRecalculator.recalculateForVehicle(entries.first().vehicleId)
+        }
     }
 
-    suspend fun updateFuelEntry(entry: FuelEntryEntity) {
+    suspend fun updateFuelEntry(entry: FuelEntryEntity) = database.withTransaction {
         fuelEntryDao.updateEntry(entry)
         cascadeRecalculator.recalculateForVehicle(entry.vehicleId)
     }
 
-    suspend fun deleteFuelEntry(entry: FuelEntryEntity) {
+    suspend fun deleteFuelEntry(entry: FuelEntryEntity) = database.withTransaction {
         fuelEntryDao.deleteEntry(entry)
         cascadeRecalculator.recalculateForVehicle(entry.vehicleId)
     }

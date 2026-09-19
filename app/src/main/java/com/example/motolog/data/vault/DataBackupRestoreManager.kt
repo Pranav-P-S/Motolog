@@ -81,6 +81,37 @@ object DataBackupRestoreManager {
     }
 
     /**
+     * Splits one CSV line into tokens, honoring double-quoted fields
+     * (Excel exports quoted fields containing commas or decimal commas).
+     */
+    private fun splitCsvLine(line: String): List<String> {
+        val tokens = mutableListOf<String>()
+        val current = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < line.length) {
+            val c = line[i]
+            when {
+                c == '"' -> {
+                    if (inQuotes && i + 1 < line.length && line[i + 1] == '"') {
+                        current.append('"'); i++
+                    } else inQuotes = !inQuotes
+                }
+                c == ',' && !inQuotes -> { tokens.add(current.toString()); current.clear() }
+                else -> current.append(c)
+            }
+            i++
+        }
+        tokens.add(current.toString())
+        return tokens
+    }
+
+    /** Locale-tolerant number parse: Excel-style "12,5" and "12.5" both work. */
+    private fun parseCsvDouble(raw: String): Double? {
+        return raw.trim().replace(',', '.').toDoubleOrNull()
+    }
+
+    /**
      * Imports fuel entries from CSV (handles Fuelio style as well as standard format).
      */
     fun importFromFuelioCsv(inputStream: InputStream, vehicleId: Long): List<FuelEntryEntity> {
@@ -94,21 +125,20 @@ object DataBackupRestoreManager {
                 continue
             }
 
-            val tokens = trimmed.split(",")
+            val tokens = splitCsvLine(trimmed)
             if (tokens.size >= 4) {
                 try {
                     val dateStr = tokens[0].trim()
-                    val timestamp = try {
-                        dateFormat.parse(dateStr)?.time ?: System.currentTimeMillis()
-                    } catch (e: Exception) {
-                        System.currentTimeMillis()
-                    }
+                    // An unparseable date used to silently become "now",
+                    // corrupting chronology and the dedupe key — skip the row.
+                    val timestamp = dateFormat.parse(dateStr)?.time
+                        ?: throw IllegalArgumentException("Unparseable date: $dateStr")
 
-                    val odo = tokens[1].trim().toDoubleOrNull() ?: 0.0
-                    val fuelVolume = tokens[2].trim().toDoubleOrNull() ?: 0.0
+                    val odo = parseCsvDouble(tokens[1]) ?: 0.0
+                    val fuelVolume = parseCsvDouble(tokens[2]) ?: 0.0
                     val isFull = tokens[3].trim() == "1" || tokens[3].trim().equals("true", ignoreCase = true)
-                    val totalPrice = if (tokens.size > 4) tokens[4].trim().toDoubleOrNull() ?: 0.0 else 0.0
-                    val pricePerLiter = if (tokens.size > 5) tokens[5].trim().toDoubleOrNull() ?: (if (fuelVolume > 0) totalPrice / fuelVolume else 0.0) else 0.0
+                    val totalPrice = if (tokens.size > 4) parseCsvDouble(tokens[4]) ?: 0.0 else 0.0
+                    val pricePerLiter = if (tokens.size > 5) parseCsvDouble(tokens[5]) ?: (if (fuelVolume > 0) totalPrice / fuelVolume else 0.0) else 0.0
                     val station = if (tokens.size > 6 && tokens[6].isNotBlank()) tokens[6].trim() else null
                     val isMissed = if (tokens.size > 7) tokens[7].trim() == "1" || tokens[7].trim().equals("true", ignoreCase = true) else false
                     val fuelGrade = if (tokens.size > 8 && tokens[8].isNotBlank()) tokens[8].trim() else "RON_95"
@@ -128,7 +158,15 @@ object DataBackupRestoreManager {
                             fuelGrade = fuelGrade,
                             stationName = station,
                             notes = notes
-                        )
+                        ).also { entry ->
+                            // Reject physically impossible values instead of
+                            // poisoning distances, TCO, and stats with them.
+                            if (entry.odometerKm <= 0.0 || entry.totalPricePaid < 0.0 ||
+                                entry.pricePerLiter < 0.0 || entry.fuelVolumeLiters < 0.0
+                            ) {
+                                throw IllegalArgumentException("Implausible row values")
+                            }
+                        }
                     )
                 } catch (e: Exception) {
                     // Skip malformed lines safely

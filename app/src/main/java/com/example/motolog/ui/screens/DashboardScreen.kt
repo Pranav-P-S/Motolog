@@ -172,6 +172,7 @@ fun DashboardScreen(
             }
         } else {
             // Standard Portrait Ergonomic Layout
+            val sortedFeed = remember(fuelEntries) { fuelEntries.sortedByDescending { it.timestamp } }
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -233,7 +234,7 @@ fun DashboardScreen(
                         }
                     }
                 } else {
-                    items(fuelEntries.sortedByDescending { it.timestamp }, key = { it.id }) { entry ->
+                    items(sortedFeed, key = { it.id }) { entry ->
                         FuelEntryCard(
                             entry = entry,
                             isAnomalous = stats.anomalousEntries.contains(entry.id),
@@ -662,16 +663,17 @@ fun FuelEntryCard(
 @Composable
 fun FuelEntriesList(
     entries: List<FuelEntryEntity>,
-    anomalousIds: List<Long>,
+    anomalousIds: Set<Long>,
     preferences: AppPreferences,
     onEntryClick: (FuelEntryEntity) -> Unit,
     onDeleteEntry: (FuelEntryEntity) -> Unit
 ) {
+    val sortedEntries = remember(entries) { entries.sortedByDescending { it.timestamp } }
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        items(entries.sortedByDescending { it.timestamp }, key = { it.id }) { entry ->
+        items(sortedEntries, key = { it.id }) { entry ->
             FuelEntryCard(
                 entry = entry,
                 isAnomalous = anomalousIds.contains(entry.id),

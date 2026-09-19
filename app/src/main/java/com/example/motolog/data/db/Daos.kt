@@ -46,13 +46,13 @@ interface VehicleDao {
 
 @Dao
 interface FuelEntryDao {
-    @Query("SELECT * FROM fuel_entries WHERE vehicleId = :vehicleId ORDER BY odometerKm ASC, timestamp ASC")
+    @Query("SELECT * FROM fuel_entries WHERE vehicleId = :vehicleId ORDER BY timestamp ASC, odometerKm ASC")
     fun getFuelEntriesForVehicle(vehicleId: Long): Flow<List<FuelEntryEntity>>
 
-    @Query("SELECT * FROM fuel_entries WHERE vehicleId = :vehicleId ORDER BY odometerKm ASC, timestamp ASC")
+    @Query("SELECT * FROM fuel_entries WHERE vehicleId = :vehicleId ORDER BY timestamp ASC, odometerKm ASC")
     suspend fun getFuelEntriesForVehicleSync(vehicleId: Long): List<FuelEntryEntity>
 
-    @Query("SELECT * FROM fuel_entries ORDER BY odometerKm ASC, timestamp ASC")
+    @Query("SELECT * FROM fuel_entries ORDER BY timestamp ASC, odometerKm ASC")
     suspend fun getAllEntriesSync(): List<FuelEntryEntity>
 
     @Query("SELECT * FROM fuel_entries WHERE id = :id LIMIT 1")

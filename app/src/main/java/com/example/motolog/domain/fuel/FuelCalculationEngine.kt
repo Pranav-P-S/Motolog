@@ -21,7 +21,7 @@ data class FuelStatsSummary(
     val bestKmL: Double,
     val worstKmL: Double,
     val octaneStats: List<OctaneStat>,
-    val anomalousEntries: List<Long> // Entry IDs with consumption spikes > 25%
+    val anomalousEntries: Set<Long> // Entry IDs with consumption spikes > 25% (Set: O(1) contains)
 )
 
 object FuelCalculationEngine {
@@ -51,7 +51,9 @@ object FuelCalculationEngine {
      * Returns an updated list of entities with retroactively calculated fuelEconomyKmL and costPerKm.
      */
     fun recalculateEntries(entries: List<FuelEntryEntity>): List<FuelEntryEntity> {
-        val sorted = entries.sortedWith(compareBy<FuelEntryEntity> { it.odometerKm }.thenBy { it.timestamp })
+        // Chronology first, odometer as tiebreak: after an odometer rollover
+        // (999999 -> 120) odometer ordering scrambles the full-to-full pairing.
+        val sorted = entries.sortedWith(compareBy<FuelEntryEntity> { it.timestamp }.thenBy { it.odometerKm })
         val result = mutableListOf<FuelEntryEntity>()
 
         var lastFullTankOdo: Double? = null
@@ -138,7 +140,7 @@ object FuelCalculationEngine {
         val worstKmL = validEconomies.minOfOrNull { it.fuelEconomyKmL } ?: 0.0
 
         // Detect anomalous spikes: deviation > 25% from running average
-        val anomalies = mutableListOf<Long>()
+        val anomalies = mutableSetOf<Long>()
         if (avgKmL > 0.0) {
             for (e in validEconomies) {
                 val deviation = abs(e.fuelEconomyKmL - avgKmL) / avgKmL

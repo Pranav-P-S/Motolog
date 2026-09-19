@@ -34,6 +34,16 @@ class ReceiptScanner {
         }
     }
 
+    /** Reuses an already-decoded bitmap (avoids a second full-res decode). */
+    suspend fun scan(bitmap: Bitmap): OcrScanResult? = withContext(Dispatchers.IO) {
+        try {
+            val text = recognize(bitmap)
+            if (text.isNullOrBlank()) null else OfflineOcrEngine.parseVisionText(text)
+        } catch (t: Throwable) {
+            null
+        }
+    }
+
     @VisibleForTesting
     internal suspend fun recognize(bitmap: Bitmap): String? = try {
         recognizer.process(InputImage.fromBitmap(bitmap, 0)).await().text

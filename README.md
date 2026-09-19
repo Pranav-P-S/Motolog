@@ -18,13 +18,23 @@ on your device.
 - **Total cost of ownership** — fuel plus recurring expenses (insurance, road
   tax, tolls, parking, fines) with a true cost-per-km figure.
 - **Tyre pressure log** — PSI/bar, quick checks against factory recommendations.
-- **Receipt scanning** — on-device text recognition (no cloud); detected values
-  are shown for review before anything is filled in.
+- **Receipt scanning** — on-device text recognition powered by Google Play
+  Services' ML Kit (bundled on most devices; on de-Googled ROMs the scanner is
+  unavailable and manual entry is used). Detected values are shown for review
+  before anything is filled in.
 - **Home screen widget and Quick Settings tile** for glanceable odometer,
   next-service info, and rapid fuel logging.
 - **Privacy** — no analytics, no cloud sync, no background location. Station
   tags use a single foreground GPS shot, and everything (including receipt
   photos and workshop manuals) lives in app-internal storage.
+  **Disclosures:** (1) optionally, station-tag name lookup performs one
+  reverse-geocoding request to Google with the shot's coordinates — the
+  coordinates leave the device for that lookup only, nothing else is sent;
+  (2) the database and receipts are stored in plain (sandboxed) app storage —
+  the biometric lock is a convenience gate, not encryption, and OS backups of
+  the app are disabled to keep the data off Google Drive; (3) the app-lock
+  fails closed: if you remove your device PIN/biometrics, the app shows a
+  "set up a screen lock" notice instead of unlocking.
 - **App lock** — optional biometric/device-credential lock that re-engages when
   the app leaves the foreground.
 - **Data ownership** — Fuelio-compatible CSV import/export with duplicate

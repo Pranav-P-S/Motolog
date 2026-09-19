@@ -21,10 +21,13 @@ class CascadeRecalculator(
         val recalculated = FuelCalculationEngine.recalculateEntries(entries)
         fuelEntryDao.insertEntries(recalculated)
 
-        // Update vehicle's current odometer with the latest entry's odometer
-        val latestOdo = recalculated.maxOfOrNull { it.odometerKm } ?: 0.0
+        // Update vehicle's current odometer with the LATEST entry's cluster
+        // reading (maxOf would freeze it at the pre-rollover value forever
+        // after an odometer wrap).
+        val latest = recalculated.maxByOrNull { it.timestamp }
+        val latestOdo = latest?.odometerKm
         val vehicle = vehicleDao.getVehicleById(vehicleId)
-        if (vehicle != null && latestOdo > vehicle.currentOdometerKm) {
+        if (vehicle != null && latestOdo != null && latestOdo != vehicle.currentOdometerKm) {
             vehicleDao.updateVehicle(
                 vehicle.copy(
                     currentOdometerKm = latestOdo,

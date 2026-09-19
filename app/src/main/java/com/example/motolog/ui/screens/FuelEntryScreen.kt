@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,33 +67,33 @@ fun FuelEntryScreen(
     // odometer, not the vehicle's current odometer.
     val baselineOdometerKm = if (previousOdometerKm >= 0) previousOdometerKm else vehicle.currentOdometerKm
 
-    var isOdometerMode by remember { mutableStateOf(true) }
-    var logTimestamp by remember { mutableStateOf(existingEntry?.timestamp ?: System.currentTimeMillis()) }
-    var showDatePicker by remember { mutableStateOf(false) }
-    var odometerInput by remember {
+    var isOdometerMode by rememberSaveable { mutableStateOf(true) }
+    var logTimestamp by rememberSaveable { mutableStateOf(existingEntry?.timestamp ?: System.currentTimeMillis()) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var odometerInput by rememberSaveable {
         val defaultOdo = existingEntry?.odometerKm ?: vehicle.currentOdometerKm
         val converted = UnitConverter.convertDistance(defaultOdo, preferences.distanceUnit)
         mutableStateOf(if (converted > 0) String.format(Locale.US, "%.0f", converted) else "")
     }
-    var tripInput by remember {
+    var tripInput by rememberSaveable {
         val defaultTrip = existingEntry?.tripDistanceKm ?: 0.0
         val converted = UnitConverter.convertDistance(defaultTrip, preferences.distanceUnit)
         mutableStateOf(if (converted > 0) String.format(Locale.US, "%.1f", converted) else "")
     }
 
-    var volumeInput by remember {
+    var volumeInput by rememberSaveable {
         val defaultVol = existingEntry?.fuelVolumeLiters ?: 0.0
         val converted = UnitConverter.convertVolume(defaultVol, preferences.volumeUnit)
         mutableStateOf(if (converted > 0) String.format(Locale.US, "%.2f", converted) else "")
     }
-    var priceInput by remember {
+    var priceInput by rememberSaveable {
         val price = existingEntry?.totalPricePaid ?: 0.0
         mutableStateOf(if (price > 0) String.format(Locale.US, "%.2f", price) else "")
     }
 
-    var isFullTank by remember { mutableStateOf(existingEntry?.isFullTank ?: true) }
-    var isMissedFillUp by remember { mutableStateOf(existingEntry?.isMissedFillUp ?: false) }
-    var selectedFuelGrade by remember { mutableStateOf(existingEntry?.fuelGrade ?: "RON_95") }
+    var isFullTank by rememberSaveable { mutableStateOf(existingEntry?.isFullTank ?: true) }
+    var isMissedFillUp by rememberSaveable { mutableStateOf(existingEntry?.isMissedFillUp ?: false) }
+    var selectedFuelGrade by rememberSaveable { mutableStateOf(existingEntry?.fuelGrade ?: "RON_95") }
     var stationName by remember { mutableStateOf(existingEntry?.stationName ?: "") }
     var latitude by remember { mutableStateOf(existingEntry?.latitude) }
     var longitude by remember { mutableStateOf(existingEntry?.longitude) }
@@ -125,25 +126,28 @@ fun FuelEntryScreen(
             haptic.performSuccess()
             scope.launch {
                 val bitmap = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                    context.contentResolver.openInputStream(uri)?.use {
+                        mediaVault.decodeBoundedUpright(it)
+                    }
                 }
                 if (bitmap != null) {
                     val path = withContext(Dispatchers.IO) { mediaVault.saveCompressedReceipt(bitmap) }
-                    bitmap.recycle()
                     receiptImagePath = path
-                }
-                isScanning = true
-                val scan = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { scanner.scan(it) }
-                }
-                isScanning = false
-                val hasValues = scan != null && (
-                    scan.detectedOdometer != null || scan.detectedVolumeLiters != null ||
-                        scan.detectedTotalPrice != null || scan.detectedPricePerLiter != null
-                    )
-                if (hasValues) {
-                    scannedResult = scan
-                    haptic.performSuccess()
+                    // OCR the SAME upright bitmap (full-res decode happened
+                    // once inside the vault helper).
+                    isScanning = true
+                    val scan = withContext(Dispatchers.IO) { scanner.scan(bitmap) }
+                    isScanning = false
+                    bitmap.recycle()
+
+                    val hasValues = scan != null && (
+                        scan.detectedOdometer != null || scan.detectedVolumeLiters != null ||
+                            scan.detectedTotalPrice != null || scan.detectedPricePerLiter != null
+                        )
+                    if (hasValues) {
+                        scannedResult = scan
+                        haptic.performSuccess()
+                    }
                 }
             }
         }

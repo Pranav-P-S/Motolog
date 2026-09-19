@@ -30,6 +30,52 @@ class LocalMediaVault(private val context: Context) {
     }
 
     /**
+     * Decodes a camera JPEG bounded to <= 1280 px on the long edge (a
+     * full-resolution 12 MP shot is a ~46 MB transient and bloats the vault)
+     * and applies the EXIF orientation so portraits are stored upright.
+     * Returns an upright bitmap, or null if the stream cannot be decoded.
+     */
+    fun decodeBoundedUpright(inputStream: InputStream): Bitmap? {
+        val rawBytes = inputStream.use { it.readBytes() }
+
+        // Pass 1: bounds only (no pixel allocation)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
+
+        var sample = 1
+        val longEdge = maxOf(bounds.outWidth, bounds.outHeight)
+        while (longEdge / (sample * 2) >= 1280) sample *= 2
+
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, opts)
+            ?: return null
+
+        // Pass 2: EXIF orientation (the camera writes rotation metadata)
+        val orientation = try {
+            val exif = androidx.exifinterface.media.ExifInterface(rawBytes.inputStream())
+            when (exif.getAttributeInt(
+                androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION,
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
+            )) {
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+        } catch (e: Exception) {
+            0f
+        }
+
+        if (orientation == 0f) return decoded
+        val matrix = android.graphics.Matrix().apply { postRotate(orientation) }
+        val upright = Bitmap.createBitmap(
+            decoded, 0, 0, decoded.width, decoded.height, matrix, true
+        )
+        if (upright != decoded) decoded.recycle()
+        return upright
+    }
+
+    /**
      * Copies an external PDF file (e.g. workshop manual) into internal isolated storage.
      */
     fun saveOfflineManual(uri: Uri, vehicleId: Long): String? {

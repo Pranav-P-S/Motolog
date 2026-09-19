@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -68,6 +69,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             var isAuthenticated by rememberSaveable { mutableStateOf(!preferences.biometricLockEnabled) }
+            var biometricUnavailable by rememberSaveable { mutableStateOf(false) }
 
             fun requestUnlock() {
                 try {
@@ -78,11 +80,15 @@ class MainActivity : AppCompatActivity() {
                             onError = { /* Wait for authentication */ }
                         )
                     } else {
-                        isAuthenticated = true
+                        // Lock enabled but no usable biometric/credential
+                        // provider: stay locked with an explanation instead
+                        // of silently opening the vault.
+                        biometricUnavailable = true
                     }
                 } catch (t: Throwable) {
-                    // Fallback to unlocked state if biometric hardware encounters an error
-                    isAuthenticated = true
+                    // Hardware/provider error: stay locked with an
+                    // explanation rather than failing open.
+                    biometricUnavailable = true
                 }
             }
 
@@ -126,7 +132,34 @@ class MainActivity : AppCompatActivity() {
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background
                     ) {
-                        if (isAuthenticated) {
+                        if (biometricUnavailable && !isAuthenticated) {
+                            // Fail-CLOSED: the lock is enabled but no usable
+                            // biometric/credential provider exists. Never open
+                            // the vault silently in this state.
+                            Column(
+                                modifier = Modifier.fillMaxSize().padding(32.dp),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    "App lock is enabled, but no screen lock " +
+                                        "is set up on this device.",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.padding(bottom = 8.dp)
+                                )
+                                Text(
+                                    "Your data is not protected until you set a " +
+                                        "PIN or fingerprint in Android settings, or " +
+                                        "disable the app lock in Settings.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 16.dp)
+                                )
+                                Button(onClick = { finish() }) {
+                                    Text("Close app")
+                                }
+                            }
+                        } else if (isAuthenticated) {
                             MainAppNavigation(
                                 repository = repository,
                                 preferencesRepository = preferencesRepository,
@@ -416,7 +449,18 @@ fun MainAppNavigation(
                                 repository.insertFuelEntry(entry)
                             }
                             MotoLogAppWidgetProvider.sendUpdateBroadcast(context)
-                            navController.popBackStack()
+                            // When the entry form is the start destination
+                            // (rapid-entry tile/launch override) there is
+                            // nothing to pop back to: land on the dashboard
+                            // instead, otherwise a Save re-tap duplicates the
+                            // fill-up.
+                            if (navController.previousBackStackEntry == null) {
+                                navController.navigate("dashboard") {
+                                    popUpTo(navController.graph.startDestinationId) { inclusive = true }
+                                }
+                            } else {
+                                navController.popBackStack()
+                            }
                         }
                     }
                 )

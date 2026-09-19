@@ -8,6 +8,8 @@ import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
@@ -26,6 +28,16 @@ class SingleShotLocationHelper(private val context: Context) {
      */
     @SuppressLint("MissingPermission")
     suspend fun fetchSingleShotLocation(): LocationTagResult? = withContext(Dispatchers.IO) {
+        // A wedged Play Services task never completes otherwise: cap the
+        // whole lookup at 15s so the UI spinner can always recover.
+        return@withContext try {
+            withTimeout(15_000) { fetchSingleShotLocationInternal() }
+        } catch (t: TimeoutCancellationException) {
+            null
+        }
+    }
+
+    private suspend fun fetchSingleShotLocationInternal(): LocationTagResult? = withContext(Dispatchers.IO) {
         try {
             var resolvedLocation = try {
                 val cancellationTokenSource = CancellationTokenSource()
