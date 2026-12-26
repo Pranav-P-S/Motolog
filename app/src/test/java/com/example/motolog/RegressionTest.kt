@@ -13,10 +13,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Regression tests from the adversarial review wave: odometer rollover at any
+ * Regression tests: odometer rollover at any
  * cluster width, time-only maintenance tasks, and CSV import validation.
  */
-class CriticRegressionTest {
+class RegressionTest {
 
     private fun entry(
         id: Long,
@@ -46,7 +46,7 @@ class CriticRegressionTest {
         receiptImagePath = null
     )
 
-    // --- OdometerRolloverHandler (Critical: 6-digit wrap) ---
+    // --- OdometerRolloverHandler (6-digit wrap) ---
 
     @Test
     fun sixDigitRolloverDelta() {
@@ -64,7 +64,7 @@ class CriticRegressionTest {
         assertEquals(0.0, OdometerRolloverHandler.calculateDelta(100.0, 5000.0), 0.001)
     }
 
-    // --- FuelCalculationEngine (Critical: post-rollover pairing scrambled) ---
+    // --- FuelCalculationEngine (pairing after a rollover) ---
 
     @Test
     fun rolloverHistoryPairsFullToFullAcrossWrap() {
@@ -94,7 +94,7 @@ class CriticRegressionTest {
         assertEquals(0.0, byId[2L]!!.fuelEconomyKmL, 0.01)  // earlier fill: baseline
     }
 
-    // --- MaintenanceScheduler (Major: time-only task was forever OVERDUE) ---
+    // --- MaintenanceScheduler (time-only tasks) ---
 
     private fun task(intervalKm: Double, intervalMonths: Int, id: Long = 1) = MaintenanceTaskEntity(
         id = id,
