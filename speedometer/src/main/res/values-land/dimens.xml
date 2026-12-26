@@ -1,0 +1,8 @@
+<resources>
+    <dimen name="gap">8dp</dimen>
+    <dimen name="tile_padding">4dp</dimen>
+    <dimen name="start_height">46dp</dimen>
+    <dimen name="start_margin">8dp</dimen>
+    <dimen name="tabs_padding">3dp</dimen>
+    <dimen name="tabs_height">50dp</dimen>
+</resources>

@@ -1,0 +1,10 @@
+<resources>
+    <dimen name="header">52dp</dimen>
+    <dimen name="panel_overlap">16dp</dimen>
+    <dimen name="gap">10dp</dimen>
+    <dimen name="tile_padding">8dp</dimen>
+    <dimen name="start_height">52dp</dimen>
+    <dimen name="start_margin">12dp</dimen>
+    <dimen name="tabs_padding">8dp</dimen>
+    <dimen name="tabs_height">56dp</dimen>
+</resources>

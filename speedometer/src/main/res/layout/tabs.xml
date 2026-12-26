@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/tabs"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/tabs_height"
+    android:background="@color/tabs"
+    android:paddingVertical="@dimen/tabs_padding">
+
+    <TextView
+        style="@style/Tab"
+        android:drawableTop="@drawable/ic_gauge"
+        android:text="@string/gauge" />
+
+    <TextView
+        style="@style/Tab"
+        android:drawableTop="@drawable/ic_digital"
+        android:text="@string/digital" />
+
+    <TextView
+        style="@style/Tab"
+        android:drawableTop="@drawable/ic_pin_tab"
+        android:text="@string/map" />
+</LinearLayout>

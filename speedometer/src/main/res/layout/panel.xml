@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/panel"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_panel"
+    android:orientation="vertical"
+    android:paddingHorizontal="15dp"
+    android:paddingTop="12dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical">
+
+        <com.example.speedometer.SegmentView
+            android:id="@+id/odometer"
+            android:layout_width="86dp"
+            android:layout_height="23dp" />
+
+        <TextView
+            android:id="@+id/odometer_unit"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:textColor="@color/route"
+            android:textSize="10sp" />
+
+        <LinearLayout
+            android:id="@+id/vehicle"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:background="@drawable/bg_pill"
+            android:gravity="center"
+            android:paddingStart="12dp"
+            android:paddingEnd="6dp">
+
+            <ImageView
+                android:id="@+id/vehicle_icon"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:importantForAccessibility="no" />
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_drop" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/gap">
+
+        <ImageView
+            android:id="@+id/mirror"
+            style="@style/Round"
+            android:contentDescription="@string/mirror"
+            android:src="@drawable/ic_mirror" />
+
+        <TextView
+            android:id="@+id/timer"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginHorizontal="10dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_pill"
+            android:fontFeatureSettings="tnum"
+            android:gravity="center"
+            android:textColor="#FFFFFF"
+            android:textSize="21sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/rotate"
+            style="@style/Round"
+            android:contentDescription="@string/rotate"
+            android:src="@drawable/ic_rotate" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/gap">
+
+        <TextView
+            android:id="@+id/distance"
+            style="@style/Tile" />
+
+        <TextView
+            android:id="@+id/avg_speed"
+            style="@style/Tile"
+            android:layout_marginHorizontal="8dp" />
+
+        <TextView
+            android:id="@+id/max_speed"
+            style="@style/Tile" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/start_height"
+        android:layout_marginVertical="@dimen/start_margin">
+
+        <TextView
+            android:id="@+id/start"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:layout_gravity="center"
+            android:background="@drawable/bg_start"
+            android:drawableEnd="@drawable/ic_start"
+            android:drawablePadding="8dp"
+            android:gravity="center"
+            android:paddingHorizontal="28dp"
+            android:text="@string/start"
+            android:textColor="#000000"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:id="@+id/running"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
+
+            <TextView
+                android:id="@+id/pause"
+                style="@style/Action"
+                android:layout_marginEnd="10dp"
+                android:textColor="#FFFFFF" />
+
+            <TextView
+                android:id="@+id/stop"
+                style="@style/Action"
+                android:background="@drawable/bg_stop"
+                android:text="@string/stop"
+                android:textColor="#FFFFFF" />
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>

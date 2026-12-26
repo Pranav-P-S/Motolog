@@ -31,3 +31,4 @@ plugins {
 
 rootProject.name = "MotoLog"
 include(":app")
+include(":speedometer")

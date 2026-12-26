@@ -1,0 +1,8 @@
+<!-- Tall screens: roomier panel. -->
+<resources>
+    <dimen name="header">64dp</dimen>
+    <dimen name="tile_padding">14dp</dimen>
+    <dimen name="start_height">64dp</dimen>
+    <dimen name="start_margin">18dp</dimen>
+    <dimen name="tabs_height">62dp</dimen>
+</resources>
