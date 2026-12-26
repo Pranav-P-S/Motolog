@@ -1,64 +1,87 @@
-# MotoLog
+<p align="center">
+  <img src="docs/banner.svg" alt="MotoLog + Speedometer" width="100%">
+</p>
 
-MotoLog is an offline-first fuel, maintenance, and cost tracker for motorcycles.
-Log every fill-up, watch your real-world consumption, keep on top of service
-intervals, and know exactly what each kilometre costs you — all stored locally
-on your device.
+<p align="center">
+  <img src="https://img.shields.io/badge/Android-7%2B-00E676?logo=android&logoColor=white" alt="Android 7+">
+  <img src="https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin 2.0">
+  <img src="https://img.shields.io/badge/ads-none-19FF00" alt="No ads">
+  <img src="https://img.shields.io/badge/account-not_needed-19FF00" alt="No account needed">
+</p>
 
-## Features
+Two small Android apps for people who ride. No ads and no accounts. Install either one, or both.
 
-- **Fuel logging** — odometer or trip-distance input, full/partial fills, missed
-  fill-up handling, and automatic full-to-full consumption calculation with
-  retroactive recalculation whenever history changes.
-- **Efficiency analytics** — running averages, best/worst fill-ups, octane-grade
-  comparison, consumption-spike detection, and an efficiency trend chart.
-- **Maintenance scheduler** — distance and time intervals, urgency colours,
-  seasonal storage mode with a winterization checklist, and a running service
-  history.
-- **Total cost of ownership** — fuel plus recurring expenses (insurance, road
-  tax, tolls, parking, fines) with a true cost-per-km figure.
-- **Tyre pressure log** — PSI/bar, quick checks against factory recommendations.
-- **Receipt scanning** — on-device text recognition powered by Google Play
-  Services' ML Kit (bundled on most devices; on de-Googled ROMs the scanner is
-  unavailable and manual entry is used). Detected values are shown for review
-  before anything is filled in.
-- **Home screen widget and Quick Settings tile** for glanceable odometer,
-  next-service info, and rapid fuel logging.
-- **Privacy** — no analytics, no cloud sync, no background location. Station
-  tags use a single foreground GPS shot, and everything (including receipt
-  photos and workshop manuals) lives in app-internal storage.
-  **Disclosures:** (1) optionally, station-tag name lookup performs one
-  reverse-geocoding request to Google with the shot's coordinates — the
-  coordinates leave the device for that lookup only, nothing else is sent;
-  (2) the database and receipts are stored in plain (sandboxed) app storage —
-  the biometric lock is a convenience gate, not encryption, and OS backups of
-  the app are disabled to keep the data off Google Drive; (3) the app-lock
-  fails closed: if you remove your device PIN/biometrics, the app shows a
-  "set up a screen lock" notice instead of unlocking.
-- **App lock** — optional biometric/device-credential lock that re-engages when
-  the app leaves the foreground.
-- **Data ownership** — Fuelio-compatible CSV import/export with duplicate
-  detection, a formatted PDF service ledger for resale, and a full JSON backup
-  that can be restored on any device.
+| | What it does | Size | Needs | |
+| --- | --- | --- | --- | --- |
+| **MotoLog** | Tracks fuel, servicing, tyres and running costs | 3.5 MB | Android 7+ | [**Download APK**](https://github.com/Pranav-P-S/Motolog/raw/main/releases/MotoLog-v1.1.0.apk) |
+| **Speedometer** | Shows your GPS speed and records trips | 88 KB | Android 8+ | [**Download APK**](https://github.com/Pranav-P-S/Motolog/raw/main/releases/Speedometer-v1.0.0.apk) |
 
-## Download
+## Install
 
-Prebuilt signed APKs live in the [`releases/`](releases/) folder
-(`MotoLog-v<version>.apk`). Install by allowing "install unknown apps" for your
-file manager, then opening the APK.
+1. Tap a download link above on your phone, then open the file.
+2. If Android asks, allow your browser or file manager to install unknown apps.
+3. Tap **Install**.
 
-## Building
+Both APKs are signed. Play Protect may still say it doesn't know the developer, as it can for any app from outside the Play Store.
 
-Requirements: Android Studio (or the Android SDK with build tools 35) and
-JDK 17.
+## MotoLog
+
+Know what your bike drinks, what it needs next, and what each kilometre really costs.
+
+<p align="center">
+  <img src="docs/motolog.webp" alt="MotoLog: fuel dashboard, service schedule, ownership costs and tyre pressures" width="100%">
+</p>
+
+- ⛽ **Fuel:** log by odometer or trip distance. Partial and missed fills are handled, and past figures recalculate when you edit history.
+- 📈 **Efficiency:** trend chart, best and worst fills, fuel-grade comparison and warnings when consumption jumps.
+- 🔧 **Service:** reminders by distance and time, a service history, and a storage mode for winter.
+- 💰 **Cost:** fuel plus insurance, tax, tolls, parking and fines, as one true cost per kilometre.
+- 🛞 **Tyres:** pressure log in PSI or bar, checked against the factory figures.
+- 📷 **Receipt scan:** reads the numbers on your phone and lets you check them before saving. Needs Google Play services.
+- 📱 **Quick access:** a home screen widget and a Quick Settings tile.
+- 📦 **Your data:** Fuelio-compatible CSV import and export, a PDF service record, and full JSON backup.
+
+## Speedometer
+
+A clean GPS speedometer that keeps recording with the screen off.
+
+<p align="center">
+  <img src="docs/speedometer.webp" alt="Speedometer: gauge, digital, map and trip detail screens" width="100%">
+</p>
+
+- 🏁 **Three views:** gauge, digital and live map.
+- 🎯 **Your dial:** set the gauge to end at 100, 240 or anything from 10 to 500. The number keeps counting past it.
+- 🛣️ **Trips:** distance, time, average and top speed, with the route on a map.
+- 🔔 **Speed alert:** a sound and a mark on the dial.
+- 🪞 **Mirror mode:** reflects the right way round in your windscreen at night.
+- 🪶 **Light:** no third-party libraries. It used about 17 MB of memory on the gauge and 24 MB on the map on an Android 16 emulator.
+
+More in the [Speedometer README](speedometer/README.md).
+
+## Privacy
+
+Your records are stored on your phone. These features go online:
+
+- **MotoLog:** looking up a station's name sends that spot's coordinates to Google. Receipt scanning uses Google's ML Kit: the photo is read on your phone, but Google may collect usage data.
+- **Speedometer:** map images come from OpenStreetMap, whose servers can see which area you're viewing.
+
+MotoLog's app lock is a convenience, not encryption.
+
+**MotoLog 1.1.0:** this download still lets Android's own backup copy its data to your Google account, if you have backup turned on. The app lock also opens if your phone has no screen lock. Both are fixed in the source and will be in the next release.
+
+Speedometer trips are never backed up, so they stay behind if you change phones.
+
+## Build it yourself
+
+You need JDK 17 or later and the Android SDK (platform 35).
 
 ```bash
-./gradlew assembleDebug          # debug APK
-./gradlew assembleRelease        # release APK (R8-minified)
-./gradlew testDebugUnitTest      # unit tests
+./gradlew :app:assembleDebug             # MotoLog
+./gradlew :speedometer:assembleDebug     # Speedometer
+./gradlew testDebugUnitTest              # all unit tests
 ```
 
-Release signing is read from `keystore.properties` in the project root:
+To sign release builds, put a `keystore.properties` file in the project root for MotoLog, or in `speedometer/` for Speedometer:
 
 ```properties
 storeFile=release.keystore
@@ -67,14 +90,9 @@ keyAlias=...
 keyPassword=...
 ```
 
-If that file is absent, the release build still completes and produces an
-unsigned APK.
-
-## Tech notes
-
-- Kotlin + Jetpack Compose (Material 3), Room database with proper schema
-  migrations, WorkManager for proactive maintenance reminders, and the
-  Play-Services (unbundled) ML Kit text recognizer so the recognition model
-  stays out of the APK — the release binary ships at roughly 3 MB.
-- Every unit the user sees (distance, volume, consumption, pressure) is stored
-  canonically (km, litres, km/L, PSI) and converted at display time.
+| | MotoLog | Speedometer |
+| --- | --- | --- |
+| Screens | Jetpack Compose, Material 3 | Android views |
+| Storage | Room | SQLite |
+| Background work | WorkManager | Foreground service |
+| Code | [`app/`](app/) | [`speedometer/`](speedometer/) |
