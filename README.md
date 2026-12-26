@@ -13,7 +13,7 @@ Two small Android apps for people who ride. No ads and no accounts. Install eith
 
 | | What it does | Size | Needs | |
 | --- | --- | --- | --- | --- |
-| **MotoLog** | Tracks fuel, servicing, tyres and running costs | 3.5 MB | Android 7+ | [**Download APK**](https://github.com/Pranav-P-S/Motolog/raw/main/releases/MotoLog-v1.1.0.apk) |
+| **MotoLog** | Tracks fuel, servicing, tyres and running costs | 3.5 MB | Android 7+ | [**Download APK**](https://github.com/Pranav-P-S/Motolog/raw/main/releases/MotoLog-v2.0.0.apk) |
 | **Speedometer** | Shows your GPS speed and records trips | 88 KB | Android 8+ | [**Download APK**](https://github.com/Pranav-P-S/Motolog/raw/main/releases/Speedometer-v1.0.0.apk) |
 
 ## Install
@@ -23,6 +23,16 @@ Two small Android apps for people who ride. No ads and no accounts. Install eith
 3. Tap **Install**.
 
 Both APKs are signed. Play Protect may still say it doesn't know the developer, as it can for any app from outside the Play Store.
+
+### Coming from MotoLog 1.1.0?
+
+Version 2 installs as a separate app, so the old one won't update by itself:
+
+1. In the old app, open **Settings** and tap **Full Backup (JSON)**.
+2. Install version 2, add any vehicle to get started, then open **Settings** and tap **Restore From Backup**.
+3. Check your records, then uninstall the old app.
+
+Receipt photos and saved manuals aren't part of the backup, so keep the old app if you still need them.
 
 ## MotoLog
 
@@ -65,11 +75,9 @@ Your records are stored on your phone. These features go online:
 - **MotoLog:** looking up a station's name sends that spot's coordinates to Google. Receipt scanning uses Google's ML Kit: the photo is read on your phone, but Google may collect usage data.
 - **Speedometer:** map images come from OpenStreetMap, whose servers can see which area you're viewing.
 
-MotoLog's app lock is a convenience, not encryption.
+MotoLog's app lock is a convenience, not encryption. It stays locked if your phone has no screen lock set up.
 
-**MotoLog 1.1.0:** this download still lets Android's own backup copy its data to your Google account, if you have backup turned on. The app lock also opens if your phone has no screen lock. Both are fixed in the source and will be in the next release.
-
-Speedometer trips are never backed up, so they stay behind if you change phones.
+Neither app is included in Android's own backup, so nothing is copied to your Google account. Before changing phones, save a **Full Backup** from MotoLog's settings. Speedometer trips can't be exported yet.
 
 ## Build it yourself
 

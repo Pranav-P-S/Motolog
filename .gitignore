@@ -28,12 +28,10 @@ release.keystore
 /*.png
 /*.jpg
 /*dump.xml
-/aidlc-docs/
-/.aidlc-rule-details/
-/GEMINI.md
-/critics.md
-/primary_prompt.md
-/ui_ux.md
+/*-docs/
+/.*-details/
+/*.md
+!/README.md
 
 # Prebuilt release APKs are published on purpose
 !releases/*.apk

@@ -19,11 +19,11 @@ android {
     namespace = "com.example.motolog"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.example.motolog"
+        applicationId = "io.github.pranav_p_s.motolog"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "2.0.0"
     }
 
     if (keystorePropertiesFile.exists()) {
@@ -33,6 +33,7 @@ android {
                 storePassword = keystoreProperties.getProperty("storePassword")
                 keyAlias = keystoreProperties.getProperty("keyAlias")
                 keyPassword = keystoreProperties.getProperty("keyPassword")
+                enableV3Signing = true // allows key rotation later
             }
         }
     }

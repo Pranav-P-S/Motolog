@@ -129,7 +129,8 @@ class MainActivity : AppCompatActivity() {
                     dynamicColor = preferences.dynamicColor
                 ) {
                     Surface(
-                        modifier = Modifier.fillMaxSize(),
+                        // Android 15+ ignores adjustResize, so make room for the keyboard here.
+                        modifier = Modifier.fillMaxSize().imePadding(),
                         color = MaterialTheme.colorScheme.background
                     ) {
                         if (biometricUnavailable && !isAuthenticated) {
