@@ -14,7 +14,7 @@ Two small Android apps for people who ride. No ads and no accounts. Install eith
 | | What it does | Size | Needs | |
 | --- | --- | --- | --- | --- |
 | **MotoLog** | Tracks fuel, servicing, tyres and running costs | 3.5 MB | Android 7+ | [**Download APK**](https://github.com/Pranav-P-S/Motolog/raw/main/releases/MotoLog-v2.0.0.apk) |
-| **Speedometer** | Shows your GPS speed and records trips | 88 KB | Android 8+ | [**Download APK**](https://github.com/Pranav-P-S/Motolog/raw/main/releases/Speedometer-v1.0.0.apk) |
+| **Speedometer** | Shows your GPS speed and records trips | 106 KB | Android 8+ | [**Download APK**](https://github.com/Pranav-P-S/Motolog/raw/main/releases/Speedometer-v1.1.0.apk) |
 
 ## Install
 

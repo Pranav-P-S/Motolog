@@ -8,7 +8,7 @@ Ad-free GPS speedometer and trip recorder for Android 8 and later. A separate ap
 
 ## Install
 
-1. On your phone, download [`Speedometer-v1.0.0.apk`](https://github.com/Pranav-P-S/Motolog/raw/main/releases/Speedometer-v1.0.0.apk) (one file for every phone) and open it.
+1. On your phone, download [`Speedometer-v1.1.0.apk`](https://github.com/Pranav-P-S/Motolog/raw/main/releases/Speedometer-v1.1.0.apk) (one file for every phone) and open it.
 2. If Android asks, allow your browser or file manager to install unknown apps.
 3. Open Speedometer and allow **precise** location. Without it there is no speed to show.
 
@@ -17,7 +17,7 @@ Play Protect may warn that it does not know the developer, as it does for apps f
 To check that the file is genuine, compare its signing certificate:
 
 ```bash
-apksigner verify --print-certs Speedometer-v1.0.0.apk
+apksigner verify --print-certs Speedometer-v1.1.0.apk
 # SHA-256: 9feb22776bc7bb07ac2249e5821c3cc491752d54c2ece9f20fedba4ff91c71ca
 ```
 
