@@ -43,6 +43,10 @@ class HistoryActivity : Activity() {
             }
         }
         prefs.unseenTrip = false
+    }
+
+    override fun onResume() {
+        super.onResume()
         load()
     }
 
@@ -103,6 +107,7 @@ class HistoryActivity : Activity() {
         val mark: ImageView = view.findViewById(R.id.mark)
         val duration: TextView = view.findViewById(R.id.duration)
         val speed: TextView = view.findViewById(R.id.avg_speed)
+        val badge: TextView = view.findViewById(R.id.detail_badge)
         val map: MapView = view.findViewById(R.id.map)
         var trip = 0L
 
@@ -129,6 +134,8 @@ class HistoryActivity : Activity() {
             row.distance.text = "${formatDistance(trip.distance, unit)} ${unit.distance}"
             row.duration.text = formatDuration(trip.duration)
             row.speed.text = "${speedText(trip.avgSpeed, unit)} ${unit.speed}"
+            row.badge.text = getString(if (trip.stats.highDetail) R.string.high_detail else R.string.low_data)
+            row.badge.setTextColor(getColor(if (trip.stats.highDetail) R.color.accent else R.color.muted))
             val chosen = selected?.contains(trip.start)
             row.mark.contentDescription = if (chosen == true) getString(R.string.selected) else null
             row.mark.setImageResource(

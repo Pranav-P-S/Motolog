@@ -1,19 +1,54 @@
 package com.example.speedometer
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.os.Bundle
 import android.view.View
+import android.widget.ImageView
+import android.widget.PopupMenu
+import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import java.text.DateFormat
+import kotlin.math.abs
 
-/** One finished trip on a full map. */
+/** One finished trip on a full map, with optional high-detail heatmap, scrubbing and telemetry stats. */
 class TripActivity : Activity() {
+    private lateinit var map: MapView
+    private lateinit var scrubber: SeekBar
+    private lateinit var scrubReadout: TextView
+    private lateinit var scrubToggle: ImageView
+    private lateinit var variantBtn: TextView
+
+    private var start = 0L
+    private var maxSpeed = 0f
+    private var durationMs = 0L
+    private var highDetailStored = false
+    private var viewHighDetail = false
+    private var mountMode = MountMode.MOUNT
+    private var brakeMs = 0L
+    private var accelMs = 0L
+    private var brakeCount = 0
+    private var longestBrakeDist = 0.0
+    private var maxAccelG = 0f
+    private var maxBrakeG = 0f
+    private var maxLatG = 0f
+    private var route: Route? = null
+    private var updatingScrubber = false
+
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         setContentView(R.layout.activity_trip)
-        val map = findViewById<MapView>(R.id.map)
+        map = findViewById(R.id.map)
+        scrubber = findViewById(R.id.scrubber)
+        scrubReadout = findViewById(R.id.scrub_readout)
+        scrubToggle = findViewById(R.id.scrub_toggle)
+        variantBtn = findViewById(R.id.variant_btn)
+
         val panel = findViewById<View>(R.id.panel)
         val padding = panel.paddingBottom
         val side = panel.paddingLeft
@@ -26,7 +61,7 @@ class TripActivity : Activity() {
         val tracker = App.tracker
         val prefs = tracker.prefs
         val unit = prefs.unit
-        val start = intent.getLongExtra("start", 0)
+        start = intent.getLongExtra("start", 0)
         findViewById<TextView>(R.id.date).run {
             text = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(start)
             setCompoundDrawablesRelativeWithIntrinsicBounds(
@@ -34,21 +69,191 @@ class TripActivity : Activity() {
             )
         }
         val metres = intent.getDoubleExtra("distance", 0.0)
-        val millis = intent.getLongExtra("duration", 0)
-        val max = intent.getFloatExtra("max", 0f).toDouble()
+        durationMs = intent.getLongExtra("duration", 0)
+        maxSpeed = intent.getFloatExtra("max", 0f)
+        highDetailStored = intent.getBooleanExtra("high_detail", false)
+        viewHighDetail = highDetailStored
+        mountMode = MountMode.entries[intent.getIntExtra("mount_mode", 0).coerceIn(0, MountMode.entries.lastIndex)]
+        brakeMs = intent.getLongExtra("brake_ms", 0L)
+        accelMs = intent.getLongExtra("accel_ms", 0L)
+        brakeCount = intent.getIntExtra("brake_count", 0)
+        longestBrakeDist = intent.getDoubleExtra("longest_brake_m", 0.0)
+        maxAccelG = intent.getFloatExtra("max_accel_g", 0f)
+        maxBrakeG = intent.getFloatExtra("max_brake_g", 0f)
+        maxLatG = intent.getFloatExtra("max_lat_g", 0f)
+
         tile(R.id.distance, "${formatDistance(metres, unit)} ${unit.distance}", R.string.distance)
-        tile(R.id.duration, formatDuration(millis), R.string.duration)
-        tile(R.id.avg_speed, "${speedText(averageSpeed(metres, millis), unit)} ${unit.speed}", R.string.avg_speed)
-        tile(R.id.max_speed, "${speedText(max, unit)} ${unit.speed}", R.string.max_speed)
+        tile(R.id.duration, formatDuration(durationMs), R.string.duration)
+        tile(R.id.avg_speed, "${speedText(averageSpeed(metres, durationMs), unit)} ${unit.speed}", R.string.avg_speed)
+        tile(R.id.max_speed, "${speedText(maxSpeed.toDouble(), unit)} ${unit.speed}", R.string.max_speed)
+        findViewById<TextView>(R.id.heatmap_max).text = "${speedText(maxSpeed.toDouble(), unit)} ${unit.speed}"
+
+        populateTelemetryTiles()
+
+        scrubToggle.setOnClickListener {
+            map.scrubEnabled = !map.scrubEnabled
+            tintScrubToggle()
+        }
+        variantBtn.setOnClickListener(::showVariantMenu)
 
         map.interactive = true
         map.follow = false
         map.dark = prefs.darkMap
+        map.heatmapMaxSpeed = maxSpeed
+        map.onScrub = { idx ->
+            updatingScrubber = true
+            scrubber.progress = idx
+            updatingScrubber = false
+            showPoint(idx)
+        }
+        scrubber.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
+                if (updatingScrubber) return
+                map.scrubIndex = progress
+                showPoint(progress)
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar) = Unit
+        })
+
         showBars(darkIcons = !prefs.darkMap)
-        tracker.route(start, map::showTrip)
+        applyDetailMode()
+        tracker.route(start) { loaded ->
+            route = loaded
+            map.showTrip(loaded)
+            val hasTelemetry = loaded?.hasTelemetry == true
+            if (hasTelemetry) {
+                scrubber.max = (loaded!!.size - 1).coerceAtLeast(0)
+            }
+            if (!hasTelemetry) {
+                highDetailStored = false
+                viewHighDetail = false
+            }
+            applyDetailMode()
+        }
     }
 
-    private fun tile(id: Int, value: String, label: Int) = findViewById<TextView>(id).tile(value, "", label, 1.4f)
+    private fun populateTelemetryTiles() {
+        val stats = TripStats(
+            highDetail = highDetailStored,
+            mountMode = mountMode,
+            brakeMs = brakeMs,
+            accelMs = accelMs,
+            brakeCount = brakeCount,
+            longestBrakeDist = longestBrakeDist,
+            maxAccelG = maxAccelG,
+            maxBrakeG = maxBrakeG,
+            maxLatG = maxLatG
+        )
+        tile(R.id.brake_pct, "${stats.brakePercent(durationMs)}% ($brakeCount)", R.string.braking)
+        tile(R.id.accel_pct, "${stats.accelPercent(durationMs)}%", R.string.accelerating)
+        tile(R.id.longest_brake, "${"%.0f".format(longestBrakeDist)} m", R.string.longest_brake)
+        tile(R.id.max_accel_g, "${"%.2f".format(maxAccelG)} g", R.string.max_accel_g)
+        tile(R.id.max_brake_g, "-${"%.2f".format(maxBrakeG)} g", R.string.max_brake_g)
+        tile(R.id.max_lat_g, "${"%.2f".format(maxLatG)} g", R.string.max_lat_g)
+    }
+
+    private fun applyDetailMode() {
+        val hasHd = highDetailStored && route?.hasTelemetry != false
+        val showHd = hasHd && viewHighDetail
+        map.heatmap = showHd
+        if (!showHd) {
+            map.scrubEnabled = false
+            map.scrubIndex = -1
+        }
+        tintScrubToggle()
+        scrubToggle.visible = showHd
+        findViewById<View>(R.id.detail_controls).visible = showHd
+        findViewById<View>(R.id.telemetry_stats).visible = showHd
+        findViewById<TextView>(R.id.mount_badge).run {
+            visible = showHd
+            text = getString(mountMode.label)
+        }
+        variantBtn.run {
+            text = getString(if (showHd) R.string.high_detail else R.string.low_data)
+            setTextColor(if (showHd) getColor(R.color.accent) else getColor(R.color.muted))
+        }
+    }
+
+    private fun tintScrubToggle() {
+        val color = if (map.scrubEnabled) getColor(R.color.accent) else Color.WHITE
+        scrubToggle.imageTintList = ColorStateList.valueOf(color)
+    }
+
+    private fun showPoint(index: Int) {
+        val r = route ?: return
+        if (!r.hasTelemetry || index !in 0 until r.size) return
+        val unit = App.tracker.prefs.unit
+        val speed = speedText(r.speed(index).toDouble(), unit)
+        val dist = formatDistance(r.distanceM(index), unit)
+        val t = formatDuration(r.elapsedMs(index))
+        val lg = r.longG(index)
+        val latG = r.latG(index)
+        val state = when {
+            lg <= -mountMode.brakeThresholdG -> "${getString(R.string.braking)} ${"%.2f".format(lg)}g"
+            lg >= mountMode.accelThresholdG -> "${getString(R.string.accelerating)} +${"%.2f".format(lg)}g"
+            else -> getString(R.string.cruising)
+        }
+        val latPart = if (abs(latG) >= 0.05f) "  ·  Lat ${"%.2f".format(abs(latG))}g" else ""
+        scrubReadout.text = "$speed ${unit.speed}  ·  $t  ·  $dist ${unit.distance}  ·  $state$latPart"
+        scrubReadout.setTextColor(
+            when {
+                lg <= -mountMode.brakeThresholdG -> 0xFFFF6B6B.toInt()
+                lg >= mountMode.accelThresholdG -> getColor(R.color.accent)
+                else -> Color.WHITE
+            }
+        )
+    }
+
+    private fun showVariantMenu(anchor: View) {
+        val popup = PopupMenu(this, anchor)
+        if (highDetailStored) {
+            popup.menu.add(getString(if (viewHighDetail) R.string.view_low_only else R.string.view_high))
+                .setOnMenuItemClickListener {
+                    viewHighDetail = !viewHighDetail
+                    applyDetailMode()
+                    true
+                }
+            popup.menu.add(getString(R.string.variant_convert_title)).setOnMenuItemClickListener {
+                confirmConvertToLowData()
+                true
+            }
+        } else {
+            popup.menu.add(getString(R.string.detail_low_label)).isEnabled = false
+        }
+        popup.show()
+    }
+
+    private fun confirmConvertToLowData() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.variant_convert_title)
+            .setMessage(R.string.variant_convert_msg)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.variant_convert_action) { _, _ ->
+                App.tracker.convertToLowData(start) {
+                    highDetailStored = false
+                    viewHighDetail = false
+                    brakeMs = 0L
+                    accelMs = 0L
+                    brakeCount = 0
+                    longestBrakeDist = 0.0
+                    maxAccelG = 0f
+                    maxBrakeG = 0f
+                    maxLatG = 0f
+                    route?.let {
+                        val compact = Route.fromBytes(it.toLowDataBytes())
+                        route = compact
+                        map.showTrip(compact)
+                    }
+                    applyDetailMode()
+                    Toast.makeText(this, R.string.variant_converted, Toast.LENGTH_SHORT).show()
+                }
+            }
+            .show()
+    }
+
+    private fun tile(id: Int, value: String, label: Int) = findViewById<TextView>(id).tile(value, "", label, 1.3f)
 
     companion object {
         fun intent(context: Context, trip: Trip): Intent = Intent(context, TripActivity::class.java)
@@ -57,5 +262,14 @@ class TripActivity : Activity() {
             .putExtra("distance", trip.distance)
             .putExtra("duration", trip.duration)
             .putExtra("max", trip.maxSpeed)
+            .putExtra("high_detail", trip.stats.highDetail)
+            .putExtra("mount_mode", trip.stats.mountMode.ordinal)
+            .putExtra("brake_ms", trip.stats.brakeMs)
+            .putExtra("accel_ms", trip.stats.accelMs)
+            .putExtra("brake_count", trip.stats.brakeCount)
+            .putExtra("longest_brake_m", trip.stats.longestBrakeDist)
+            .putExtra("max_accel_g", trip.stats.maxAccelG)
+            .putExtra("max_brake_g", trip.stats.maxBrakeG)
+            .putExtra("max_lat_g", trip.stats.maxLatG)
     }
 }

@@ -47,6 +47,7 @@ enum class State { IDLE, RECORDING, PAUSED }
  */
 class Tracker(private val app: Application) : LocationListener {
     private val gps = app.getSystemService(LocationManager::class.java)
+    private val motion = MotionCollector(app)
     val prefs = Preferences(app)
     private val db = Db(app)
     private val io = Executors.newSingleThreadExecutor()
@@ -64,6 +65,13 @@ class Tracker(private val app: Application) : LocationListener {
     fun choose(vehicle: Vehicle) {
         prefs.vehicle = vehicle
         loadOdometer()
+    }
+
+    val mountMode get() = prefs.mountMode
+
+    fun setMountMode(mode: MountMode) {
+        prefs.mountMode = mode
+        meter.mountMode = mode
     }
 
     // --- GPS ---
@@ -123,7 +131,20 @@ class Tracker(private val app: Application) : LocationListener {
         location = fix
         fixAt = elapsedRealtime()
         if (state == State.RECORDING) {
-            meter.add(fix.latitude, fix.longitude, fix.speed, fix.accuracy, fix.elapsedRealtimeNanos)
+            val worldAccel = motion.consumeHorizontalAccel()
+            val bearingRad = if (fix.hasBearing() && fix.speed >= MIN_SPEED) {
+                Math.toRadians(fix.bearing.toDouble()).toFloat()
+            } else null
+            meter.add(
+                lat = fix.latitude,
+                lon = fix.longitude,
+                speed = fix.speed,
+                accuracy = fix.accuracy,
+                nanos = fix.elapsedRealtimeNanos,
+                bearingRad = bearingRad,
+                worldAxEast = worldAccel?.first,
+                worldAyNorth = worldAccel?.second
+            )
             if (elapsedRealtime() - savedAt >= CHECKPOINT) save()
         }
         checkSpeedLimit()
@@ -155,7 +176,7 @@ class Tracker(private val app: Application) : LocationListener {
 
     var state = State.IDLE
         private set
-    var meter = TripMeter()
+    var meter = TripMeter(prefs.mountMode)
         private set
     private var startedAt = 0L
     private var banked = 0L // recorded time before the last pause
@@ -208,7 +229,7 @@ class Tracker(private val app: Application) : LocationListener {
             }
             savedOdometer += meter.distance
         }
-        meter = TripMeter()
+        meter = TripMeter(prefs.mountMode)
         banked = 0
         enter(State.IDLE)
     }
@@ -221,6 +242,7 @@ class Tracker(private val app: Application) : LocationListener {
 
     private fun enter(new: State) {
         state = new
+        if (new == State.RECORDING) motion.start() else motion.stop()
         updateGps()
         // The service reads the state and shows, updates or removes itself. Stopping it directly could
         // race its startup, which Android punishes with a crash.
@@ -231,7 +253,7 @@ class Tracker(private val app: Application) : LocationListener {
     private fun save(done: () -> Unit = {}) {
         savedAt = elapsedRealtime()
         if (meter.distance < MIN_TRIP) return
-        val trip = Trip(startedAt, elapsed, meter.distance, meter.maxSpeed, vehicle)
+        val trip = Trip(startedAt, elapsed, meter.distance, meter.maxSpeed, vehicle, meter.stats())
         val route = meter.route.toBytes()
         query({ db.save(trip, route) }, ::reloadIfIdle) { done() }
     }
@@ -282,6 +304,8 @@ class Tracker(private val app: Application) : LocationListener {
     }
 
     fun route(start: Long, done: (Route?) -> Unit) = query({ db.route(start) }, done = done)
+
+    fun convertToLowData(start: Long, done: () -> Unit) = query({ db.convertToLowData(start) }) { done() }
 
     fun delete(starts: Set<Long>, done: () -> Unit) = query({ db.delete(starts) }) { done() }
 

@@ -53,6 +53,24 @@ class MapView(context: Context, attrs: AttributeSet? = null) : View(context, att
         strokeWidth = 4 * dp
         strokeCap = Paint.Cap.ROUND
     }
+    private val plannedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF1A73E8.toInt()
+        strokeWidth = 5 * dp
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val altPlannedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x9990A4AE.toInt()
+        strokeWidth = 4 * dp
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val scrubOuterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        style = Paint.Style.FILL
+    }
+    private val scrubInnerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFFF2A2A.toInt()
+        style = Paint.Style.FILL
+    }
     private val creditPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = 9 * dp
         textAlign = Paint.Align.RIGHT
@@ -64,7 +82,10 @@ class MapView(context: Context, attrs: AttributeSet? = null) : View(context, att
     private val pin = context.getDrawable(R.drawable.ic_pin)!!
 
     private var route: Route? = null
+    private var plannedRoutes: List<PlannedRoute> = emptyList()
+    private var selectedPlannedIndex = 0
     private var fitPending = false
+    private var fitPlannedPending = false
     private var positioned = false
     private var px = 0
     private var py = 0
@@ -75,6 +96,29 @@ class MapView(context: Context, attrs: AttributeSet? = null) : View(context, att
 
     /** Thumbnails are not interactive and carry no credit line. */
     var interactive = false
+
+    /** Colors the route from blue (0) to red (max speed) when telemetry is present. */
+    var heatmap = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    /** Reference top speed (m/s) used to normalize the heatmap gradient. */
+    var heatmapMaxSpeed = 0f
+
+    /** When true, dragging touches scrub along the route instead of panning the map. */
+    var scrubEnabled = false
+
+    /** Highlighted route point index while scrubbing, or -1 if none. */
+    var scrubIndex = -1
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    var onScrub: ((Int) -> Unit)? = null
 
     /** Keeps the position centred. Dragging the map turns it off. */
     var follow = true
@@ -118,6 +162,24 @@ class MapView(context: Context, attrs: AttributeSet? = null) : View(context, att
         invalidate()
     }
 
+    /** Shows alternative planned routes on the live map. */
+    fun setPlannedRoutes(routes: List<PlannedRoute>, selectedIndex: Int = 0, fit: Boolean = false) {
+        plannedRoutes = routes
+        selectedPlannedIndex = selectedIndex.coerceIn(0, (routes.size - 1).coerceAtLeast(0))
+        if (fit && routes.isNotEmpty()) {
+            follow = false
+            fitPlannedPending = true
+        }
+        invalidate()
+    }
+
+    fun clearPlannedRoutes() {
+        plannedRoutes = emptyList()
+        selectedPlannedIndex = 0
+        fitPlannedPending = false
+        invalidate()
+    }
+
     private fun centre() {
         cx = px.toDouble() / WORLD
         cy = py.toDouble() / WORLD
@@ -137,6 +199,31 @@ class MapView(context: Context, attrs: AttributeSet? = null) : View(context, att
         cx = (left.toDouble() + right) / 2 / WORLD
         cy = (top.toDouble() + bottom) / 2 / WORLD
         val margin = 56 * dp
+        val scale = min(
+            (width - margin).coerceAtLeast(1f) / max(right - left, 1),
+            (height - margin).coerceAtLeast(1f) / max(bottom - top, 1)
+        )
+        zoomTo(min(log2(scale * WORLD / tileSize), 17.0))
+    }
+
+    private fun fitPlanned(routes: List<PlannedRoute>) {
+        var left = Int.MAX_VALUE
+        var top = Int.MAX_VALUE
+        var right = 0
+        var bottom = 0
+        for (r in routes) {
+            val xy = r.xy
+            for (i in 0 until xy.size / 2) {
+                left = min(left, xy[2 * i])
+                right = max(right, xy[2 * i])
+                top = min(top, xy[2 * i + 1])
+                bottom = max(bottom, xy[2 * i + 1])
+            }
+        }
+        if (left == Int.MAX_VALUE) return
+        cx = (left.toDouble() + right) / 2 / WORLD
+        cy = (top.toDouble() + bottom) / 2 / WORLD
+        val margin = 72 * dp
         val scale = min(
             (width - margin).coerceAtLeast(1f) / max(right - left, 1),
             (height - margin).coerceAtLeast(1f) / max(bottom - top, 1)
@@ -164,12 +251,28 @@ class MapView(context: Context, attrs: AttributeSet? = null) : View(context, att
             fitPending = false
             route?.takeIf { it.size > 0 }?.let(::fit)
         }
+        if (fitPlannedPending) {
+            fitPlannedPending = false
+            if (plannedRoutes.isNotEmpty()) fitPlanned(plannedRoutes)
+        }
         val world = worldSize
         val left = cx * world - width / 2.0
         val top = cy * world - height / 2.0
         val route = route
-        if (positioned || route != null && route.size > 0) drawTiles(canvas, world, left, top)
+        if (positioned || route != null && route.size > 0 || plannedRoutes.isNotEmpty()) drawTiles(canvas, world, left, top)
+        if (plannedRoutes.isNotEmpty()) drawPlannedRoutes(canvas, world / WORLD, left, top)
         if (route != null && route.size > 0) drawRoute(canvas, route, world / WORLD, left, top)
+        if (route != null && scrubIndex in 0 until route.size) {
+            val sx = (route.x(scrubIndex) * (world / WORLD) - left).toFloat()
+            val sy = (route.y(scrubIndex) * (world / WORLD) - top).toFloat()
+            scrubInnerPaint.color = if (heatmap && route.hasTelemetry) {
+                speedColor(route.speed(scrubIndex), heatmapMaxSpeed)
+            } else {
+                context.getColor(R.color.route)
+            }
+            canvas.drawCircle(sx, sy, 9 * dp, scrubOuterPaint)
+            canvas.drawCircle(sx, sy, 6 * dp, scrubInnerPaint)
+        }
         if (positioned) mark(canvas, arrow, px, py, bearing, world / WORLD, left, top)
         if (interactive) {
             canvas.drawText("© OpenStreetMap", width - 8 * dp, height - 20 * dp, creditPaint)
@@ -209,7 +312,71 @@ class MapView(context: Context, attrs: AttributeSet? = null) : View(context, att
         }
     }
 
+    private fun drawPlannedRoutes(canvas: Canvas, scale: Double, left: Double, top: Double) {
+        // Draw unselected alternatives first so the chosen route sits cleanly on top.
+        for (idx in plannedRoutes.indices) {
+            if (idx == selectedPlannedIndex) continue
+            drawXyPolyline(canvas, plannedRoutes[idx].xy, altPlannedPaint, scale, left, top)
+        }
+        val chosen = plannedRoutes.getOrNull(selectedPlannedIndex) ?: return
+        drawXyPolyline(canvas, chosen.xy, plannedPaint, scale, left, top)
+        val count = chosen.xy.size / 2
+        if (count > 0) {
+            mark(canvas, pin, chosen.xy[2 * (count - 1)], chosen.xy[2 * (count - 1) + 1], 0f, scale, left, top)
+        }
+    }
+
+    private fun drawXyPolyline(
+        canvas: Canvas,
+        xy: IntArray,
+        paint: Paint,
+        scale: Double,
+        left: Double,
+        top: Double
+    ) {
+        val count = xy.size / 2
+        if (count < 2) return
+        val edge = paint.strokeWidth
+        val minStep = 2 * dp
+        var n = 0
+        var x0 = (xy[0] * scale - left).toFloat()
+        var y0 = (xy[1] * scale - top).toFloat()
+        for (i in 1 until count) {
+            val x = (xy[2 * i] * scale - left).toFloat()
+            val y = (xy[2 * i + 1] * scale - top).toFloat()
+            if (i < count - 1 && x - x0 < minStep && x0 - x < minStep && y - y0 < minStep && y0 - y < minStep) continue
+            if (max(x, x0) > -edge && min(x, x0) < width + edge && max(y, y0) > -edge && min(y, y0) < height + edge) {
+                lines[n++] = x0
+                lines[n++] = y0
+                lines[n++] = x
+                lines[n++] = y
+                if (n == lines.size) {
+                    canvas.drawLines(lines, 0, n, paint)
+                    n = 0
+                }
+            }
+            x0 = x
+            y0 = y
+        }
+        canvas.drawLines(lines, 0, n, paint)
+    }
+
     private fun drawRoute(canvas: Canvas, route: Route, scale: Double, left: Double, top: Double) {
+        val useHeatmap = heatmap && route.hasTelemetry && heatmapMaxSpeed > 0f
+        if (!useHeatmap) {
+            routePaint.color = context.getColor(R.color.route)
+            drawRouteFlat(canvas, route, scale, left, top)
+        } else {
+            drawRouteHeatmap(canvas, route, scale, left, top)
+        }
+        if (!live && !positioned) {
+            val end = route.size - 1
+            mark(canvas, arrow, route.x(0), route.y(0), 0f, scale, left, top)
+            mark(canvas, pin, route.x(end), route.y(end), 0f, scale, left, top)
+        }
+    }
+
+    private fun drawRouteFlat(canvas: Canvas, route: Route, scale: Double, left: Double, top: Double) {
         val edge = routePaint.strokeWidth
         val minStep = 2 * dp
         var n = 0
@@ -235,11 +402,46 @@ class MapView(context: Context, attrs: AttributeSet? = null) : View(context, att
             y0 = y
         }
         canvas.drawLines(lines, 0, n, routePaint)
-        if (!live && !positioned) {
-            val end = route.size - 1
-            mark(canvas, arrow, route.x(0), route.y(0), 0f, scale, left, top)
-            mark(canvas, pin, route.x(end), route.y(end), 0f, scale, left, top)
+    }
+
+    private fun drawRouteHeatmap(canvas: Canvas, route: Route, scale: Double, left: Double, top: Double) {
+        val edge = routePaint.strokeWidth
+        val minStep = 2 * dp
+        var x0 = (route.x(0) * scale - left).toFloat()
+        var y0 = (route.y(0) * scale - top).toFloat()
+        val last = route.size - 1
+        for (i in 1..last) {
+            val x = (route.x(i) * scale - left).toFloat()
+            val y = (route.y(i) * scale - top).toFloat()
+            if (i < last && x - x0 < minStep && x0 - x < minStep && y - y0 < minStep && y0 - y < minStep) continue
+            if (max(x, x0) > -edge && min(x, x0) < width + edge && max(y, y0) > -edge && min(y, y0) < height + edge) {
+                routePaint.color = speedColor(route.speed(i), heatmapMaxSpeed)
+                canvas.drawLine(x0, y0, x, y, routePaint)
+            }
+            x0 = x
+            y0 = y
         }
+    }
+
+    private fun findNearestPoint(touchX: Float, touchY: Float): Int {
+        val r = route ?: return -1
+        if (r.size == 0) return -1
+        val world = worldSize
+        val scale = world / WORLD
+        val left = cx * world - width / 2.0
+        val top = cy * world - height / 2.0
+        var bestIdx = 0
+        var bestDist = Float.MAX_VALUE
+        for (i in 0 until r.size) {
+            val px = (r.x(i) * scale - left).toFloat() - touchX
+            val py = (r.y(i) * scale - top).toFloat() - touchY
+            val d = px * px + py * py
+            if (d < bestDist) {
+                bestDist = d
+                bestIdx = i
+            }
+        }
+        return bestIdx
     }
 
     private fun mark(
@@ -290,6 +492,18 @@ class MapView(context: Context, attrs: AttributeSet? = null) : View(context, att
     @SuppressLint("ClickableViewAccessibility") // nothing here is a click
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!interactive) return false
+        if (scrubEnabled && route != null && route!!.size > 0) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                    val idx = findNearestPoint(event.x, event.y)
+                    if (idx >= 0) {
+                        scrubIndex = idx
+                        onScrub?.invoke(idx)
+                    }
+                    return true
+                }
+            }
+        }
         pinch.onTouchEvent(event)
         if (!pinch.isInProgress) gestures.onTouchEvent(event)
         return true
@@ -304,4 +518,23 @@ class MapView(context: Context, attrs: AttributeSet? = null) : View(context, att
         super.onDetachedFromWindow()
         Tiles.views -= this
     }
+}
+
+/** Blue (0 / stopped) -> cyan -> green -> yellow -> red (maxSpeed). */
+fun speedColor(speed: Float, maxSpeed: Float): Int {
+    if (maxSpeed <= 0f) return 0xFF1E88E5.toInt()
+    val t = (speed / maxSpeed).coerceIn(0f, 1f)
+    return when {
+        t < 0.25f -> lerpColor(0xFF1E88E5.toInt(), 0xFF00BCD4.toInt(), t / 0.25f)
+        t < 0.50f -> lerpColor(0xFF00BCD4.toInt(), 0xFF14FF00.toInt(), (t - 0.25f) / 0.25f)
+        t < 0.75f -> lerpColor(0xFF14FF00.toInt(), 0xFFFFD600.toInt(), (t - 0.50f) / 0.25f)
+        else -> lerpColor(0xFFFFD600.toInt(), 0xFFFF2A2A.toInt(), (t - 0.75f) / 0.25f)
+    }
+}
+
+private fun lerpColor(a: Int, b: Int, f: Float): Int {
+    val r = (Color.red(a) + (Color.red(b) - Color.red(a)) * f).roundToInt()
+    val g = (Color.green(a) + (Color.green(b) - Color.green(a)) * f).roundToInt()
+    val bl = (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * f).roundToInt()
+    return Color.rgb(r, g, bl)
 }

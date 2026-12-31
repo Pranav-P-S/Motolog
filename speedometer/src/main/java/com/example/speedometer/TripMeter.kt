@@ -1,6 +1,7 @@
 package com.example.speedometer
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.ln
@@ -15,23 +16,73 @@ private const val MAX_ACCURACY = 50f // metres; worse fixes are ignored
 private const val MAX_SPEED = 140.0 // m/s (~500 km/h); a bigger jump is a bad fix
 private const val MAX_REJECTED = 5 // in a row; beyond this the anchor itself must be the bad fix
 
-/** Turns GPS fixes into distance, top speed and a route. No Android types, so it runs in plain unit tests. */
-class TripMeter {
+/** Turns GPS fixes (and optional IMU acceleration) into distance, top speed, braking/G stats, and a route. */
+class TripMeter(mountMode: MountMode = MountMode.MOUNT) {
     var distance = 0.0 // metres
         private set
     var maxSpeed = 0f // m/s
         private set
-    val route = Route()
+    val route = Route(withTelemetry = true)
+
+    private val fusion = SensorFusionFilter(mountMode)
+    var mountMode: MountMode
+        get() = fusion.mode
+        set(value) {
+            fusion.mode = value
+        }
+
+    var brakeMs = 0L
+        private set
+    var accelMs = 0L
+        private set
+    var brakeCount = 0
+        private set
+    var longestBrakeDist = 0.0
+        private set
+    var maxAccelG = 0f
+        private set
+    var maxBrakeG = 0f
+        private set
+    var maxLatG = 0f
+        private set
 
     private var anchored = false
     private var lat = 0.0
     private var lon = 0.0
     private var time = 0L
+    private var prevSpeed = 0f
+    private var recordedMs = 0L
     private var sincePoint = 0.0
     private var rejected = 0
+    private var braking = false
+    private var currentBrakeDist = 0.0
 
-    fun add(lat: Double, lon: Double, speed: Float, accuracy: Float, nanos: Long) {
+    fun stats(): TripStats = TripStats(
+        highDetail = true,
+        mountMode = fusion.mode,
+        brakeMs = brakeMs,
+        accelMs = accelMs,
+        brakeCount = brakeCount,
+        longestBrakeDist = longestBrakeDist,
+        maxAccelG = maxAccelG,
+        maxBrakeG = maxBrakeG,
+        maxLatG = maxLatG
+    )
+
+    fun add(
+        lat: Double,
+        lon: Double,
+        speed: Float,
+        accuracy: Float,
+        nanos: Long,
+        bearingRad: Float? = null,
+        worldAxEast: Float? = null,
+        worldAyNorth: Float? = null
+    ) {
         if (accuracy > MAX_ACCURACY) return
+        var dtMs = 0L
+        var stepMetres = 0.0
+        var gpsAccelG = 0f
         if (anchored) {
             val metres = metresBetween(this.lat, this.lon, lat, lon)
             val seconds = (nanos - time) / 1e9
@@ -45,28 +96,77 @@ class TripMeter {
             // but keep the clock current or the jump check above would weaken the longer we stand.
             if (speed < MIN_SPEED && metres < 3 * accuracy) {
                 time = nanos
+                prevSpeed = 0f
+                endBrakeEvent()
                 return
             }
+            dtMs = ((nanos - time) / 1_000_000L).coerceAtLeast(0L)
+            stepMetres = metres
             distance += metres
             sincePoint += metres
+            recordedMs += dtMs
+            gpsAccelG = ((speed - prevSpeed) / seconds / GRAVITY).toFloat()
+            fusion.update(gpsAccelG, bearingRad, worldAxEast, worldAyNorth)
+            recordMotion(dtMs, stepMetres)
+        } else {
+            fusion.reset()
+            endBrakeEvent()
         }
         this.lat = lat
         this.lon = lon
         time = nanos
+        prevSpeed = speed
         if (speed > maxSpeed) maxSpeed = speed
-        if (!anchored || sincePoint >= route.spacing) addPoint()
+        if (!anchored || sincePoint >= route.spacing) addPoint(speed)
         anchored = true
         rejected = 0
     }
 
-    /** Ends the current stretch: movement until the next [add] is not counted. */
-    fun pause() {
-        if (anchored && sincePoint > 0) addPoint()
-        anchored = false
+    private fun recordMotion(dtMs: Long, stepMetres: Double) {
+        val lg = fusion.longG
+        val latAbs = abs(fusion.latG)
+        if (lg > maxAccelG) maxAccelG = lg
+        if (-lg > maxBrakeG) maxBrakeG = -lg
+        if (latAbs > maxLatG) maxLatG = latAbs
+
+        if (fusion.isBraking) {
+            brakeMs += dtMs
+            if (!braking) {
+                braking = true
+                brakeCount++
+                currentBrakeDist = 0.0
+            }
+            currentBrakeDist += stepMetres
+            if (currentBrakeDist > longestBrakeDist) longestBrakeDist = currentBrakeDist
+        } else {
+            endBrakeEvent()
+            if (fusion.isAccelerating) accelMs += dtMs
+        }
     }
 
-    private fun addPoint() {
-        route.add(mercatorX(lon), mercatorY(lat))
+    private fun endBrakeEvent() {
+        braking = false
+        currentBrakeDist = 0.0
+    }
+
+    /** Ends the current stretch: movement until the next [add] is not counted. */
+    fun pause() {
+        if (anchored && sincePoint > 0) addPoint(prevSpeed)
+        anchored = false
+        endBrakeEvent()
+        fusion.reset()
+    }
+
+    private fun addPoint(speed: Float) {
+        route.add(
+            x = mercatorX(lon),
+            y = mercatorY(lat),
+            speed = speed,
+            elapsedMs = recordedMs,
+            longG = fusion.longG,
+            latG = fusion.latG,
+            distanceM = distance
+        )
         sincePoint = 0.0
     }
 }

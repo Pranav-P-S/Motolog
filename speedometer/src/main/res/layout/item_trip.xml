@@ -52,6 +52,14 @@
                     android:id="@+id/mark"
                     android:layout_width="20dp"
                     android:layout_height="20dp" />
+
+                <TextView
+                    android:id="@+id/detail_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
             </LinearLayout>
 
             <TextView

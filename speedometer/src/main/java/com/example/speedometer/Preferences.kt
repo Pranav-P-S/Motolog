@@ -20,6 +20,11 @@ class Preferences(context: Context) {
     /** Keep the screen on even when no trip is recording. */
     var alwaysOn by Setting(prefs.getBoolean("alwaysOn", false)) { putBoolean("alwaysOn", it) }
 
+    /** Rigid mount vs pocket filtering for IMU/braking/G-force telemetry. */
+    var mountMode by Setting(
+        MountMode.entries[prefs.getInt("mountMode", 0).coerceIn(0, MountMode.entries.lastIndex)]
+    ) { putInt("mountMode", it.ordinal) }
+
     /** A trip was saved since History was last opened. */
     var unseenTrip by Setting(prefs.getBoolean("unseen", false)) { putBoolean("unseen", it) }
 

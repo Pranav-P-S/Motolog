@@ -40,6 +40,9 @@ class MainActivity : Activity() {
     private var map: MapView? = null
     private var mirrored = false
     private var startWhenAllowed = false
+    private var plannedRoutes: List<PlannedRoute> = emptyList()
+    private var selectedRouteIndex = 0
+    private var destinationName: String = ""
 
     // Looked up once: these are touched every second.
     private lateinit var gauge: GaugeView
@@ -88,6 +91,7 @@ class MainActivity : Activity() {
 
         for (i in GAUGE..MAP) tabs.getChildAt(i).setOnClickListener { showTab(i) }
         click(R.id.menu, ::showMenu)
+        click(R.id.mount_mode) { toggleMountMode() }
         click(R.id.history) { startActivity(Intent(this, HistoryActivity::class.java)) }
         click(R.id.vehicle, ::pickVehicle)
         click(R.id.mirror) { mirror(!mirrored) }
@@ -108,6 +112,8 @@ class MainActivity : Activity() {
             tracker.stop()
             refresh()
         }
+        click(R.id.route_search) { promptDestination() }
+        click(R.id.route_clear) { clearPlannedRoutes() }
         click(R.id.map_style) {
             prefs.darkMap = !prefs.darkMap
             showTab(MAP)
@@ -115,6 +121,7 @@ class MainActivity : Activity() {
         click(R.id.recenter) { map?.follow = true }
 
         showVehicle()
+        showMountMode()
         mirror(saved?.getBoolean("mirrored") ?: false)
         showTab(prefs.tab)
         if (saved == null && !tracker.hasPermission) askPermission()
@@ -207,7 +214,7 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.digital).visible = tab == DIGITAL
         findViewById<View>(R.id.map_controls).visible = isMap
         findViewById<View>(R.id.title).visible = !isMap
-        for (id in intArrayOf(R.id.menu, R.id.history)) {
+        for (id in intArrayOf(R.id.menu, R.id.mount_mode, R.id.history)) {
             findViewById<View>(id).setBackgroundResource(if (isMap) R.drawable.bg_overlay else R.drawable.bg_round)
         }
 
@@ -225,6 +232,10 @@ class MainActivity : Activity() {
                 holder.addView(it)
             }
             view.dark = prefs.darkMap
+            if (plannedRoutes.isNotEmpty()) {
+                view.setPlannedRoutes(plannedRoutes, selectedRouteIndex, fit = false)
+            }
+            renderRouteBar()
             tintRecenter()
         }
         showBars(darkIcons = isMap && !prefs.darkMap)
@@ -379,7 +390,134 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.vehicle).contentDescription = getString(tracker.vehicle.label)
     }
 
+    private fun toggleMountMode() {
+        val next = if (tracker.mountMode == MountMode.MOUNT) MountMode.POCKET else MountMode.MOUNT
+        tracker.setMountMode(next)
+        showMountMode()
+        toast(if (next == MountMode.MOUNT) R.string.mount_switched_rigid else R.string.mount_switched_pocket)
+    }
+
+    private fun showMountMode() {
+        val mode = tracker.mountMode
+        findViewById<ImageView>(R.id.mount_mode).run {
+            setImageResource(mode.icon)
+            contentDescription = getString(mode.label)
+        }
+    }
+
     private fun click(id: Int, action: (View) -> Unit) = findViewById<View>(id).setOnClickListener(action)
 
     private fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+
+    // --- Destination search & alternative routes (Nominatim + OSRM) ---
+
+    private fun promptDestination() {
+        val from = tracker.location?.let { GeoPoint(it.latitude, it.longitude) }
+        if (from == null) {
+            toast(R.string.route_need_gps)
+            return
+        }
+        val input = EditText(this).apply {
+            hint = getString(R.string.route_search_hint)
+            setSingleLine(true)
+        }
+        val margin = (20 * resources.displayMetrics.density).toInt()
+        val frame = FrameLayout(this).apply {
+            setPadding(margin, 0, margin, 0)
+            addView(input)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.route_search_title)
+            .setView(frame)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.route_search_action) { _, _ ->
+                val q = input.text.toString().trim()
+                if (q.isNotEmpty()) searchPlaces(from, q)
+            }
+            .create()
+        dialog.window?.setSoftInputMode(SOFT_INPUT_STATE_VISIBLE)
+        dialog.show()
+        input.requestFocus()
+    }
+
+    private fun searchPlaces(from: GeoPoint, query: String) {
+        toast(R.string.route_searching)
+        Routing.searchPlaces(query) { result ->
+            result.onFailure { toast(R.string.route_error) }.onSuccess { places ->
+                if (places.isEmpty()) {
+                    toast(R.string.route_none_found)
+                } else {
+                    val labels = places.map { it.name }.toTypedArray()
+                    AlertDialog.Builder(this)
+                        .setTitle(R.string.route_pick_place)
+                        .setItems(labels) { _, which ->
+                            val place = places[which]
+                            fetchAlternativeRoutes(from, place)
+                        }
+                        .setNegativeButton(R.string.cancel, null)
+                        .show()
+                }
+            }
+        }
+    }
+
+    private fun fetchAlternativeRoutes(from: GeoPoint, place: PlaceResult) {
+        toast(R.string.route_loading)
+        Routing.fetchRoutes(from, GeoPoint(place.lat, place.lon), tracker.vehicle) { result ->
+            result.onFailure { toast(R.string.route_error) }.onSuccess { routes ->
+                if (routes.isEmpty()) {
+                    toast(R.string.route_error)
+                    return@onSuccess
+                }
+                plannedRoutes = routes
+                selectedRouteIndex = 0
+                destinationName = place.name.substringBefore(',').trim().ifEmpty { place.name }
+                map?.setPlannedRoutes(plannedRoutes, selectedRouteIndex, fit = true)
+                renderRouteBar()
+            }
+        }
+    }
+
+    private fun clearPlannedRoutes() {
+        plannedRoutes = emptyList()
+        selectedRouteIndex = 0
+        destinationName = ""
+        map?.clearPlannedRoutes()
+        renderRouteBar()
+    }
+
+    private fun renderRouteBar() {
+        val bar = findViewById<View>(R.id.route_bar)
+        val hasRoutes = plannedRoutes.isNotEmpty()
+        bar.visible = hasRoutes
+        if (!hasRoutes) return
+        findViewById<TextView>(R.id.route_dest).text = destinationName
+        val container = findViewById<ViewGroup>(R.id.route_options)
+        container.removeAllViews()
+        val unit = prefs.unit
+        val padH = (10 * resources.displayMetrics.density).toInt()
+        val padV = (4 * resources.displayMetrics.density).toInt()
+        val marginEnd = (8 * resources.displayMetrics.density).toInt()
+        plannedRoutes.forEachIndexed { idx, r ->
+            val mins = (r.durationS / 60.0).roundToInt().coerceAtLeast(1)
+            val dist = "${formatDistance(r.distanceM, unit)} ${unit.distance}"
+            val chip = TextView(this).apply {
+                text = "${getString(R.string.route_option, idx + 1)} · $dist · ${mins}m"
+                textSize = 12f
+                setPadding(padH, padV, padH, padV)
+                setTextColor(if (idx == selectedRouteIndex) getColor(R.color.accent) else Color.WHITE)
+                setBackgroundResource(R.drawable.bg_round)
+                layoutParams = ViewGroup.MarginLayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { setMarginEnd(marginEnd) }
+                setOnClickListener {
+                    selectedRouteIndex = idx
+                    map?.setPlannedRoutes(plannedRoutes, selectedRouteIndex, fit = false)
+                    renderRouteBar()
+                }
+            }
+            container.addView(chip)
+        }
+    }
 }
