@@ -30,6 +30,30 @@ apksigner verify --print-certs Speedometer-v1.1.0.apk
 - Adjustable gauge maximum per vehicle (menu, or hold the gauge); the number keeps counting past the end of the dial
 - Speed alert, shown on the gauge along with the trip's top speed
 - Mirrored windscreen display, screen rotation, km/h, mph or knots
+- Acceleration, braking and cornering measured with the phone at any angle: GPS teaches the motion sensors the direction of travel, so there is nothing to level and no compass to upset
+
+### Experimental
+
+Off until you turn them on under menu → **Experimental features**.
+
+**Keep going without GPS.** In tunnels and car parks, speed, distance and position are estimated from the motion sensors, for up to 3 minutes on a mount or 1 minute in a pocket. Estimates are labelled on screen. When GPS returns, the estimated path is bent to meet it, or dropped for a straight line if it was far off. Top speed and speed alerts use GPS alone.
+
+**Engine speed from sound.** Shows the RPM above the gauge. Calibrate once per vehicle: parked in neutral, hold a few engine speeds by the dashboard and record each for 6 seconds. The app learns which harmonics your engine makes and looks for that pattern, which is how it tells the engine from wind and traffic. It shows a dash when unsure. A few things to know:
+
+- Calibrate idle too: speeds well below the lowest calibrated one can be misread.
+- Readings lag or go blank during hard acceleration.
+- Electric vehicles have nothing to listen to.
+
+How well they work so far, all measured on a computer, **not yet on the road**:
+
+| Test | Result |
+| --- | --- |
+| Simulated 780 m tunnel with a bend and braking, 12 random phone angles | Estimated end point 0 to 17 % of the distance off |
+| Steady engine speeds, 8 engines the code was not tuned on, quiet | Shown 98.6 % of the time; all of those within 5 % |
+| The same, with wind noise as loud as the engine | Shown 91.9 %; 97.0 % of those within 5 % |
+| Changing engine speed, quiet | Shown 80 %; 87 % of those within 5 % |
+
+The engine clips come from the [Procedural Engine Sounds Dataset](https://arxiv.org/abs/2603.07584) (synthesised from analysis of real engines; CC BY-NC 4.0). None of it is in this app or repository. Some of its speed labels contradict the sound; those were corrected from the sound or left out.
 
 ## Build
 
@@ -42,7 +66,9 @@ Release signing reads `keystore.properties` in this folder (`storeFile`, `storeP
 
 ## Privacy
 
-Trips stay in the app's private storage and are excluded from backups. The only network traffic is map tiles from OpenStreetMap, whose servers therefore see which areas are shown, including those of past trips when History is open. Nothing is requested unless a map is on screen.
+Trips stay in the app's private storage and are excluded from backups. Map tiles come from OpenStreetMap, whose servers therefore see which areas are shown, including those of past trips when History is open. Searching for a destination sends what you typed to OpenStreetMap's Nominatim, and your position and the chosen place to the OSRM routing service. Nothing else is sent, and nothing at all unless a map is on screen.
+
+The microphone is used only for the experimental engine speed, only while the gauge or digital view is on screen, and during calibration. Sound is analysed in memory and never saved or sent; calibration keeps only how strong each harmonic was.
 
 ## Design
 
@@ -53,6 +79,11 @@ No runtime libraries: framework views, `LocationManager` and SQLite only.
 | `Tracker` | GPS, running trip and storage access |
 | `Preferences` | Settings |
 | `TripMeter`, `Route` | Distance filtering and the bounded route; plain Kotlin, unit-tested |
+| `MotionCollector`, `MotionFusion` | Levelled motion samples, matched to GPS fixes by time |
+| `CourseAligner` | Learns the direction of travel from GPS and acceleration; unit-tested |
+| `DeadReckoner` | Speed and position without GPS; unit-tested |
+| `EngineSpectrum`, `EngineProfile` | Harmonics, calibration and RPM tracking; unit-tested |
+| `EngineMic` | Microphone, and the live tachometer |
 | `GaugeScale` | Labels for any gauge maximum; unit-tested |
 | `Db` | Trips, and odometers maintained by triggers |
 | `MapView`, `Tiles` | Slippy map with memory and disk tile caches |

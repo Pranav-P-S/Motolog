@@ -94,4 +94,40 @@
     <string name="route_pick_place">Choose destination</string>
     <string name="route_clear">Clear route</string>
     <string name="route_option">Route %d</string>
+
+    <!-- Experimental features -->
+    <string name="experimental">Experimental</string>
+    <string name="experimental_features">Experimental features</string>
+    <string name="gps_estimating">GPS lost: estimating from motion</string>
+    <string name="estimated_unit">%s, estimated</string>
+    <string name="reckoning">Keep going without GPS</string>
+    <string name="reckoning_about">In tunnels and car parks, works out speed, distance and position from the motion sensors, for up to 3 minutes on a mount or 1 minute in a pocket. GPS corrects the result when it returns. Top speed and speed alerts always use GPS alone.\n\nIt works with the phone at any angle, after a few turns and stops with GPS to learn the direction of travel. Recording uses more battery with this on.</string>
+    <string name="no_sensors">This phone has no gyroscope, so this is not possible.</string>
+    <string name="sound_rpm">Engine speed from sound</string>
+    <string name="sound_rpm_about">Listens to the engine and shows its RPM above the gauge. Calibrate it once for each vehicle. Wind can hide the engine, so nothing is shown when the reading is unsure.\n\nThe microphone is on only while the speed is on screen. Sound is analysed on the phone and never saved or sent.</string>
+    <string name="rpm">rpm</string>
+    <string name="calibrate">Calibrate engine sound</string>
+    <string name="not_calibrated">%s: not calibrated yet</string>
+    <string name="calibrated">%1$s: calibrated at %2$s rpm</string>
+    <string name="no_engine">%s: no engine to listen to. Choose another vehicle on the main screen.</string>
+    <string name="need_microphone">Allow the microphone to hear the engine</string>
+    <string name="microphone_busy">The microphone is in use by another app</string>
+    <string name="tap_to_calibrate">tap to calibrate</string>
+    <string name="listening">listening</string>
+    <string name="calibration_about">Park outdoors in neutral with the engine warm, and keep the phone where it will be while riding. Hold each engine speed steady by the dashboard and record for 6 seconds.</string>
+    <string name="calibration_step">Next: about %s rpm</string>
+    <string name="calibration_enough">Ready. Add more speeds if you like.</string>
+    <string name="rpm_hint">RPM on the dashboard</string>
+    <string name="rpm_range">Enter an engine speed from %1$s to %2$s rpm</string>
+    <string name="record">Record</string>
+    <string name="done">Done</string>
+    <string name="hold_steady">Recording. Hold %s rpm steady.</string>
+    <string name="learnt">Learnt %s rpm, measured from the sound.</string>
+    <string name="too_faint">Could not make out the engine. Move the phone closer or away from the wind, and try again.</string>
+    <string name="unsteady">The engine speed wandered. Hold it steady and try again.</string>
+    <string name="inconsistent">%s rpm does not match the other recordings. Check the number you typed, or remove a wrong recording below.</string>
+    <string name="learnt_speeds">Learnt engine speeds</string>
+    <string name="samples_empty">None yet. Three are best: idle, medium and high.</string>
+    <string name="sample_rpm">%s rpm</string>
+    <string name="remove_sample">Remove %s rpm</string>
 </resources>

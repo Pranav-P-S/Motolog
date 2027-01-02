@@ -25,6 +25,18 @@ class Preferences(context: Context) {
         MountMode.entries[prefs.getInt("mountMode", 0).coerceIn(0, MountMode.entries.lastIndex)]
     ) { putInt("mountMode", it.ordinal) }
 
+    /** Experimental: estimate speed and position from the motion sensors while GPS is missing. */
+    var reckoning by Setting(prefs.getBoolean("reckoning", false)) { putBoolean("reckoning", it) }
+
+    /** Experimental: read the engine speed from its sound. */
+    var soundRpm by Setting(prefs.getBoolean("soundRpm", false)) { putBoolean("soundRpm", it) }
+
+    /** What the current vehicle's engine sounds like, or null before calibration. */
+    var engine: EngineProfile?
+        get() = prefs.getString(engineKey, null)?.let(EngineProfile::decode)
+        set(value) = prefs.edit().putString(engineKey, value?.encode()).apply()
+    private val engineKey get() = "engine.${vehicle.ordinal}"
+
     /** A trip was saved since History was last opened. */
     var unseenTrip by Setting(prefs.getBoolean("unseen", false)) { putBoolean("unseen", it) }
 

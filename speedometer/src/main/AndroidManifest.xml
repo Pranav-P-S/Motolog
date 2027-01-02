@@ -6,10 +6,16 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Map tiles only. -->
+    <!-- Experimental, off by default: engine speed from sound, and motion sensing with the screen off. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Map tiles and destination search. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <uses-feature android:name="android.hardware.location.gps" />
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
 
     <application
         android:name=".App"
@@ -33,6 +39,13 @@
         <activity
             android:name=".TripActivity"
             android:label="@string/trip" />
+        <activity
+            android:name=".ExperimentalActivity"
+            android:label="@string/experimental_features" />
+        <activity
+            android:name=".CalibrationActivity"
+            android:label="@string/calibrate"
+            android:windowSoftInputMode="adjustResize" />
 
         <service
             android:name=".TrackService"

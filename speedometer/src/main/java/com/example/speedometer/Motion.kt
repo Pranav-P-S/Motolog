@@ -17,7 +17,8 @@ enum class MountMode(
     val imuWeight: Float,
     val brakeThresholdG: Float,
     val accelThresholdG: Float,
-    val maxValidG: Float
+    val maxValidG: Float,
+    val reckonSeconds: Double // how long an estimate without GPS is believed
 ) {
     MOUNT(
         label = R.string.mount_rigid,
@@ -26,7 +27,8 @@ enum class MountMode(
         imuWeight = 0.65f,
         brakeThresholdG = 0.12f,
         accelThresholdG = 0.10f,
-        maxValidG = 2.5f
+        maxValidG = 2.5f,
+        reckonSeconds = 180.0
     ),
     POCKET(
         label = R.string.mount_pocket,
@@ -35,7 +37,8 @@ enum class MountMode(
         imuWeight = 0.35f,
         brakeThresholdG = 0.22f,
         accelThresholdG = 0.18f,
-        maxValidG = 1.8f
+        maxValidG = 1.8f,
+        reckonSeconds = 60.0
     )
 }
 

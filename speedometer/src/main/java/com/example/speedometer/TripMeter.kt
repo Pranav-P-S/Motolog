@@ -4,6 +4,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.sin
@@ -12,7 +13,7 @@ import kotlin.math.sqrt
 /** Below this (m/s) a GPS speed is indistinguishable from standing still. */
 const val MIN_SPEED = 0.5f
 
-private const val MAX_ACCURACY = 50f // metres; worse fixes are ignored
+const val MAX_ACCURACY = 50f // metres; worse fixes are ignored
 private const val MAX_SPEED = 140.0 // m/s (~500 km/h); a bigger jump is a bad fix
 private const val MAX_REJECTED = 5 // in a row; beyond this the anchor itself must be the bad fix
 
@@ -77,7 +78,8 @@ class TripMeter(mountMode: MountMode = MountMode.MOUNT) {
         nanos: Long,
         bearingRad: Float? = null,
         worldAxEast: Float? = null,
-        worldAyNorth: Float? = null
+        worldAyNorth: Float? = null,
+        gap: Gap? = null
     ) {
         if (accuracy > MAX_ACCURACY) return
         var dtMs = 0L
@@ -101,9 +103,9 @@ class TripMeter(mountMode: MountMode = MountMode.MOUNT) {
                 return
             }
             dtMs = ((nanos - time) / 1_000_000L).coerceAtLeast(0L)
-            stepMetres = metres
-            distance += metres
-            sincePoint += metres
+            stepMetres = bridge(gap, lat, lon) ?: metres
+            distance += stepMetres
+            sincePoint += stepMetres
             recordedMs += dtMs
             gpsAccelG = ((speed - prevSpeed) / seconds / GRAVITY).toFloat()
             fusion.update(gpsAccelG, bearingRad, worldAxEast, worldAyNorth)
@@ -120,6 +122,34 @@ class TripMeter(mountMode: MountMode = MountMode.MOUNT) {
         if (!anchored || sincePoint >= route.spacing) addPoint(speed)
         anchored = true
         rejected = 0
+    }
+
+    /** Follows an estimated path to the new fix instead of cutting straight across. Returns its length, or null. */
+    private fun bridge(gap: Gap?, toLat: Double, toLon: Double): Double? {
+        if (gap == null || gap.startNanos != time) return null
+        val fitted = gap.fitTo(
+            east = Math.toRadians(toLon - lon) * EARTH_RADIUS * cos(Math.toRadians(lat)),
+            north = Math.toRadians(toLat - lat) * EARTH_RADIUS
+        ) ?: return null
+        addPath(fitted.points.dropLast(1)) // the fix itself is the last point
+        return fitted.length
+    }
+
+    /** Draws estimated points, counted from the anchor. Totals are left to the caller. */
+    private fun addPath(points: List<GapPoint>) {
+        var metres = 0.0
+        var east = 0.0
+        var north = 0.0
+        for (p in points) {
+            metres += hypot(p.east - east, p.north - north)
+            east = p.east
+            north = p.north
+            val at = offset(lat, lon, east, north)
+            route.add(
+                x = mercatorX(at.lon), y = mercatorY(at.lat), speed = p.speed,
+                elapsedMs = recordedMs + p.millis, distanceM = distance + metres
+            )
+        }
     }
 
     private fun recordMotion(dtMs: Long, stepMetres: Double) {
@@ -149,9 +179,17 @@ class TripMeter(mountMode: MountMode = MountMode.MOUNT) {
         currentBrakeDist = 0.0
     }
 
-    /** Ends the current stretch: movement until the next [add] is not counted. */
-    fun pause() {
+    /**
+     * Ends the current stretch: movement until the next [add] is not counted. A [gap] that no fix has closed
+     * is kept as estimated, as when the ride ends in an underground car park.
+     */
+    fun pause(gap: Gap? = null) {
         if (anchored && sincePoint > 0) addPoint(prevSpeed)
+        if (anchored && gap != null && gap.startNanos == time) {
+            addPath(gap.points)
+            distance += gap.length
+            recordedMs += gap.points.last().millis
+        }
         anchored = false
         endBrakeEvent()
         fusion.reset()
@@ -184,5 +222,13 @@ fun mercatorY(lat: Double): Int {
 fun metresBetween(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
     val a = sin(Math.toRadians(lat2 - lat1) / 2).pow(2) +
         cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(Math.toRadians(lon2 - lon1) / 2).pow(2)
-    return 2 * 6_371_008.8 * asin(sqrt(a.coerceAtMost(1.0)))
+    return 2 * EARTH_RADIUS * asin(sqrt(a.coerceAtMost(1.0)))
 }
+
+private const val EARTH_RADIUS = 6_371_008.8 // metres
+
+/** The place some metres east and north of another. For distances where the Earth is flat. */
+fun offset(lat: Double, lon: Double, east: Double, north: Double) = GeoPoint(
+    lat + Math.toDegrees(north / EARTH_RADIUS),
+    lon + Math.toDegrees(east / (EARTH_RADIUS * cos(Math.toRadians(lat))))
+)

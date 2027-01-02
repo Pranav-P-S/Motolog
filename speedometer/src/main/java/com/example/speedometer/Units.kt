@@ -3,10 +3,16 @@ package com.example.speedometer
 import java.text.DecimalFormat
 
 /** Stored by ordinal: append, never reorder. The maxima are the gauge's defaults. */
-enum class Vehicle(val label: Int, val icon: Int, private val maxKmh: Int, private val maxOther: Int) {
-    CAR(R.string.car, R.drawable.ic_car, 240, 150),
-    MOTORBIKE(R.string.motorbike, R.drawable.ic_motorbike, 180, 120),
-    BICYCLE(R.string.bicycle, R.drawable.ic_bicycle, 60, 40);
+enum class Vehicle(
+    val label: Int, val icon: Int, private val maxKmh: Int, private val maxOther: Int,
+    /** End of the engine speed scale; 0 without an engine. */
+    val maxRpm: Int,
+    /** Engine speeds worth recording when calibrating, idle first. */
+    val calibrationRpms: List<Int>
+) {
+    CAR(R.string.car, R.drawable.ic_car, 240, 150, 7000, listOf(800, 2000, 3500)),
+    MOTORBIKE(R.string.motorbike, R.drawable.ic_motorbike, 180, 120, 11_000, listOf(1400, 3000, 5000)),
+    BICYCLE(R.string.bicycle, R.drawable.ic_bicycle, 60, 40, 0, emptyList());
 
     fun defaultGaugeMax(unit: SpeedUnit) = if (unit == SpeedUnit.KMH) maxKmh else maxOther
 }

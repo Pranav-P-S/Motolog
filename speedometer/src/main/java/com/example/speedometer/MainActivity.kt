@@ -56,6 +56,10 @@ class MainActivity : Activity() {
     private lateinit var distance: TextView
     private lateinit var avgSpeed: TextView
     private lateinit var maxSpeed: TextView
+    private lateinit var rpm: RpmView
+
+    private lateinit var tachometer: Tachometer
+    private var engineRpm: Float? = null
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
@@ -71,6 +75,11 @@ class MainActivity : Activity() {
         distance = findViewById(R.id.distance)
         avgSpeed = findViewById(R.id.avg_speed)
         maxSpeed = findViewById(R.id.max_speed)
+        rpm = findViewById(R.id.rpm)
+        tachometer = Tachometer(this) {
+            engineRpm = it
+            showRpm()
+        }
 
         val tabs = findViewById<ViewGroup>(R.id.tabs)
         val side: View? = findViewById(R.id.side) // landscape only
@@ -119,6 +128,7 @@ class MainActivity : Activity() {
             showTab(MAP)
         }
         click(R.id.recenter) { map?.follow = true }
+        click(R.id.rpm) { if (prefs.engine == null) startActivity(Intent(this, CalibrationActivity::class.java)) }
 
         showVehicle()
         showMountMode()
@@ -135,11 +145,13 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         tracker.watcher = ::refresh
+        listen()
         tick()
     }
 
     override fun onStop() {
         super.onStop()
+        tachometer.stop()
         ticker.removeCallbacksAndMessages(null)
         if (!isChangingConfigurations) tracker.watcher = null // else the new instance takes over with GPS running
     }
@@ -150,37 +162,56 @@ class MainActivity : Activity() {
         ticker.postDelayed(::tick, if (tracker.state == State.RECORDING) 1000 - tracker.elapsed % 1000 else 1000)
     }
 
+    /** Starts or stops the microphone to suit the settings, the vehicle and the open tab. */
+    private fun listen() {
+        tachometer.stop()
+        engineRpm = null
+        val wanted = prefs.soundRpm && tracker.vehicle.maxRpm > 0 && prefs.tab != MAP
+        rpm.visible = wanted
+        if (!wanted) return
+        showRpm(prefs.engine.let { if (it == null) R.string.tap_to_calibrate else if (tachometer.start(it)) R.string.listening else R.string.microphone_busy })
+    }
+
+    private fun showRpm(state: Int = R.string.listening) =
+        rpm.set(engineRpm, tracker.vehicle.maxRpm.toFloat(), if (engineRpm == null) getString(state) else "")
+
     private fun refresh() {
         val unit = prefs.unit
-        val speed = tracker.speed * unit.perMs
-        val over = tracker.speeding && speed > 0
+        val estimate = tracker.estimate
+        val speed = (estimate?.speed ?: tracker.speed) * unit.perMs
+        val over = tracker.speeding && estimate == null && speed > 0
         val meter = tracker.meter
+        val speedUnit = if (estimate == null) unit.speed else getString(R.string.estimated_unit, unit.speed)
 
         when (prefs.tab) {
             GAUGE -> gauge.set(
-                speed, prefs.gaugeMax, unit.speed, over,
+                speed, prefs.gaugeMax, speedUnit, over,
                 limit = prefs.speedLimit * unit.perMs, peak = meter.maxSpeed * unit.perMs
             )
             DIGITAL -> {
                 digital.set(speed.roundToInt(), over = over)
-                digital.contentDescription = "${speed.roundToInt()} ${unit.speed}"
-                findViewById<TextView>(R.id.digital_unit).show(unit.speed)
+                digital.contentDescription = "${speed.roundToInt()} $speedUnit"
+                findViewById<TextView>(R.id.digital_unit).show(speedUnit)
             }
-            MAP -> refreshMap(speed, over)
+            MAP -> refreshMap(speed, over, estimate)
         }
         val status = when {
             !tracker.gpsEnabled -> R.string.gps_off
             tracker.hasFix -> R.string.gps_ok
             else -> R.string.gps_no
         }
-        gps.show(getString(R.string.gps_status, getString(status), tracker.satellitesUsed, tracker.satellitesVisible))
+        gps.show(
+            if (estimate != null) getString(R.string.gps_estimating)
+            else getString(R.string.gps_status, getString(status), tracker.satellitesUsed, tracker.satellitesVisible)
+        )
+        gps.setTextColor(getColor(if (estimate != null) R.color.experimental else R.color.muted))
 
         odometer.set(odometerValue(), minDigits = 6)
         odometer.contentDescription = "${odometerValue()} ${unit.distance}"
         findViewById<TextView>(R.id.odometer_unit).show(unit.distance)
         timer.show(formatDuration(tracker.elapsed))
-        distance.tile(formatDistance(meter.distance, unit), unit.distance, R.string.distance)
-        avgSpeed.tile(speedText(averageSpeed(meter.distance, tracker.elapsed), unit), unit.speed, R.string.avg_speed)
+        distance.tile(formatDistance(tracker.distance, unit), unit.distance, R.string.distance)
+        avgSpeed.tile(speedText(averageSpeed(tracker.distance, tracker.elapsed), unit), unit.speed, R.string.avg_speed)
         maxSpeed.tile(speedText(meter.maxSpeed.toDouble(), unit), unit.speed, R.string.max_speed)
 
         val state = tracker.state
@@ -191,21 +222,24 @@ class MainActivity : Activity() {
         timer.keepScreenOn = prefs.alwaysOn || state == State.RECORDING
     }
 
-    private fun refreshMap(speed: Float, over: Boolean) {
-        mapSpeed.show(speed.roundToInt().toString())
+    private fun refreshMap(speed: Float, over: Boolean, estimate: Estimate?) {
+        mapSpeed.show(if (estimate == null) speed.roundToInt().toString() else "~${speed.roundToInt()}")
         mapSpeed.setTextColor(if (over) getColor(R.color.alert) else Color.WHITE)
-        val at = tracker.location
-        lat.tile(at?.let { "%.3f".format(it.latitude) } ?: "–", "", R.string.lat, 1.3f, Color.BLACK)
-        lon.tile(at?.let { "%.3f".format(it.longitude) } ?: "–", "", R.string.lon, 1.3f, Color.BLACK)
+        val fix = tracker.location
+        val at = estimate?.at ?: fix?.let { GeoPoint(it.latitude, it.longitude) }
+        lat.tile(at?.let { "%.3f".format(it.lat) } ?: "–", "", R.string.lat, 1.3f, Color.BLACK)
+        lon.tile(at?.let { "%.3f".format(it.lon) } ?: "–", "", R.string.lon, 1.3f, Color.BLACK)
         map?.run {
             setLiveRoute(tracker.meter.route)
             live = tracker.state == State.RECORDING
             // A standing receiver reports random headings, so keep the last good one.
-            if (at != null) setPosition(at.latitude, at.longitude, at.bearing.takeIf { at.hasBearing() && speed > 0 })
+            val bearing = estimate?.bearing ?: fix?.bearing?.takeIf { fix.hasBearing() && speed > 0 }
+            if (at != null) setPosition(at.lat, at.lon, bearing, estimated = estimate != null)
         }
     }
 
     private fun showTab(tab: Int) {
+        val reopened = prefs.tab != tab
         prefs.tab = tab
         val tabs = findViewById<ViewGroup>(R.id.tabs)
         for (i in GAUGE..MAP) tabs.getChildAt(i).isSelected = i == tab
@@ -239,6 +273,7 @@ class MainActivity : Activity() {
             tintRecenter()
         }
         showBars(darkIcons = isMap && !prefs.darkMap)
+        if (reopened) listen()
         refresh()
     }
 
@@ -318,6 +353,7 @@ class MainActivity : Activity() {
         item(getString(R.string.set_odometer), ::askOdometer).isEnabled = tracker.state == State.IDLE
         item(getString(R.string.always_on)) { prefs.alwaysOn = !prefs.alwaysOn }
             .setCheckable(true).isChecked = prefs.alwaysOn
+        item(getString(R.string.experimental_features)) { startActivity(Intent(this, ExperimentalActivity::class.java)) }
         popup.show()
     }
 
@@ -379,6 +415,7 @@ class MainActivity : Activity() {
         popup.setOnMenuItemClickListener {
             tracker.choose(Vehicle.entries[it.itemId])
             showVehicle()
+            listen()
             refresh()
             true
         }

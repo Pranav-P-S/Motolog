@@ -16,7 +16,9 @@ import android.media.ToneGenerator
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock.elapsedRealtime
+import android.os.SystemClock.elapsedRealtimeNanos
 import android.util.Log
 import android.widget.Toast
 import java.util.concurrent.Executors
@@ -41,13 +43,16 @@ class App : Application() {
 
 enum class State { IDLE, RECORDING, PAUSED }
 
+/** A position and speed worked out without GPS. */
+class Estimate(val at: GeoPoint, val speed: Float, val bearing: Float)
+
 /**
  * Owns the GPS, the running trip and access to storage. Main thread only; storage runs on [io].
  * GPS is on only while a screen is watching or a trip is recording.
  */
 class Tracker(private val app: Application) : LocationListener {
     private val gps = app.getSystemService(LocationManager::class.java)
-    private val motion = MotionCollector(app)
+    private val motion = MotionCollector(app) { hasFix }
     val prefs = Preferences(app)
     private val db = Db(app)
     private val io = Executors.newSingleThreadExecutor()
@@ -72,6 +77,7 @@ class Tracker(private val app: Application) : LocationListener {
     fun setMountMode(mode: MountMode) {
         prefs.mountMode = mode
         meter.mountMode = mode
+        motion.fusion.reckoner.limit = mode.reckonSeconds
     }
 
     // --- GPS ---
@@ -92,6 +98,52 @@ class Tracker(private val app: Application) : LocationListener {
         get() = location?.takeIf { hasFix && it.speed >= MIN_SPEED }?.speed ?: 0f
     var speeding = false
         private set
+
+    // --- Without GPS (experimental) ---
+
+    private var goodFix: Location? = null // the last one precise enough to measure from
+    private val awake = app.getSystemService(PowerManager::class.java)
+        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "speedometer:reckoning")
+
+    val canReckon get() = motion.canReckon
+
+    /** The sensors now know which way the vehicle faces, however the phone lies. */
+    val aligned get() = state == State.RECORDING && motion.fusion.aligner.aligned
+
+    fun setReckoning(on: Boolean) {
+        prefs.reckoning = on
+        keepAwake()
+    }
+
+    /** Sensors stop with the processor, so a gap in GPS with the screen off would go unmeasured. */
+    @SuppressLint("WakelockTimeout") // released when the recording pauses or ends
+    private fun keepAwake() {
+        val want = state == State.RECORDING && prefs.reckoning && canReckon
+        if (want && !awake.isHeld) awake.acquire() else if (!want && awake.isHeld) awake.release()
+    }
+
+    /** Estimated travel since the last good fix, or null while GPS is fine or nothing can be estimated. */
+    private val gap: DeadReckoner?
+        get() {
+            if (!prefs.reckoning || state != State.RECORDING) return null
+            val fix = goodFix ?: return null
+            val reckoner = motion.fusion.reckoner
+            return reckoner.takeIf {
+                it.ready && motion.fusion.aligner.aligned && it.startNanos == fix.elapsedRealtimeNanos &&
+                    elapsedRealtimeNanos() - fix.elapsedRealtimeNanos > GAP
+            }
+        }
+
+    /** Where the sensors say we are, for as long as they can be believed. */
+    val estimate: Estimate?
+        get() {
+            val g = gap?.takeUnless { it.expired } ?: return null
+            val at = offset(goodFix!!.latitude, goodFix!!.longitude, g.east, g.north)
+            return Estimate(at, g.speed.toFloat(), Math.toDegrees(g.course).toFloat())
+        }
+
+    /** Metres of this trip, with any estimated part that GPS has yet to confirm. */
+    val distance get() = meter.distance + (gap?.distance ?: 0.0)
 
     val hasPermission get() = app.checkSelfPermission(ACCESS_FINE_LOCATION) == PERMISSION_GRANTED
     val gpsEnabled get() = gps.isProviderEnabled(GPS_PROVIDER)
@@ -130,20 +182,22 @@ class Tracker(private val app: Application) : LocationListener {
     override fun onLocationChanged(fix: Location) {
         location = fix
         fixAt = elapsedRealtime()
-        if (state == State.RECORDING) {
-            val worldAccel = motion.consumeHorizontalAccel()
-            val bearingRad = if (fix.hasBearing() && fix.speed >= MIN_SPEED) {
-                Math.toRadians(fix.bearing.toDouble()).toFloat()
-            } else null
+        if (state == State.RECORDING && fix.accuracy <= MAX_ACCURACY) {
+            val course = if (fix.hasBearing() && fix.speed >= MIN_SPEED) Math.toRadians(fix.bearing.toDouble()) else null
+            // Past its time limit an estimate no longer helps to join the two fixes.
+            val bridge = gap?.takeUnless { it.expired }?.gap
+            val accel = motion.fusion.onFix(MotionFix(fix.elapsedRealtimeNanos, fix.speed, course))
+            goodFix = fix
             meter.add(
                 lat = fix.latitude,
                 lon = fix.longitude,
                 speed = fix.speed,
                 accuracy = fix.accuracy,
                 nanos = fix.elapsedRealtimeNanos,
-                bearingRad = bearingRad,
-                worldAxEast = worldAccel?.first,
-                worldAyNorth = worldAccel?.second
+                bearingRad = (accel?.course ?: course)?.toFloat(),
+                worldAxEast = accel?.east,
+                worldAyNorth = accel?.north,
+                gap = bridge
             )
             if (elapsedRealtime() - savedAt >= CHECKPOINT) save()
         }
@@ -188,9 +242,10 @@ class Tracker(private val app: Application) : LocationListener {
     val elapsed get() = banked + if (state == State.RECORDING) elapsedRealtime() - resumedAt else 0
 
     /** Lifetime metres of the current vehicle, including the running trip. */
-    val odometer get() = savedOdometer + meter.distance
+    val odometer get() = savedOdometer + distance
 
     init {
+        motion.fusion.reckoner.limit = mountMode.reckonSeconds
         loadOdometer()
     }
 
@@ -237,12 +292,14 @@ class Tracker(private val app: Application) : LocationListener {
     private fun bank() {
         banked = elapsed
         resumedAt = elapsedRealtime()
-        meter.pause()
+        meter.pause(gap?.gap)
+        goodFix = null
     }
 
     private fun enter(new: State) {
         state = new
         if (new == State.RECORDING) motion.start() else motion.stop()
+        keepAwake()
         updateGps()
         // The service reads the state and shows, updates or removes itself. Stopping it directly could
         // race its startup, which Android punishes with a crash.
@@ -312,6 +369,7 @@ class Tracker(private val app: Application) : LocationListener {
     private companion object {
         const val TAG = "Tracker"
         const val FIX_TIMEOUT = 4000L // ms
+        const val GAP = 2_500_000_000L // ns without a good fix before estimating
         const val CHECKPOINT = 30_000L // ms
         const val MIN_TRIP = 10.0 // metres
     }

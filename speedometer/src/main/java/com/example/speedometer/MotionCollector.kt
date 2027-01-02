@@ -5,86 +5,73 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.SystemClock.elapsedRealtimeNanos
+import kotlin.math.abs
 
 /**
- * Samples the phone's linear accelerometer and rotation vector while a trip is recording,
- * rotating phone-frame acceleration into the world horizontal frame (east, north).
- * Gracefully degrades to null readings if the device lacks those sensors.
+ * Feeds the phone's motion sensors to [fusion] while a trip is recording, levelled by the phone's attitude so
+ * that it may lie any way up. Without the sensors everything falls back to GPS alone.
  */
-class MotionCollector(context: Context) : SensorEventListener {
+class MotionCollector(context: Context, private val hasFix: () -> Boolean) : SensorEventListener {
+    val fusion = MotionFusion()
     private val sensors = context.getSystemService(SensorManager::class.java)
-    private val linearAccel = sensors?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
-    private val rotation = sensors?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-        ?: sensors?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+    private val accel = sensors?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
+    private val gyro = sensors?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
 
-    private val rotMatrix = FloatArray(9)
-    private var hasRotation = false
+    // The game vector ignores the compass, which engines and magnetic mounts mislead.
+    private val attitude = sensors?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+        ?: sensors?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+
+    private val matrix = FloatArray(9)
+    private val level = FloatArray(3)
+    private var hasAttitude = false
     private var running = false
+    private var clockOffset: Long? = null
 
-    // Latest smoothed world-frame horizontal acceleration (m/s^2)
-    private var sumEast = 0f
-    private var sumNorth = 0f
-    private var sampleCount = 0
+    val available get() = accel != null && attitude != null
 
-    // Peak magnitude seen since last consume() for preserving short impulses
-    var peakMagG = 0f
-        private set
-
-    val hasSensors get() = linearAccel != null && rotation != null
+    /** Dead reckoning needs to feel turns as well. */
+    val canReckon get() = available && gyro != null
 
     fun start() {
-        if (running || sensors == null || linearAccel == null || rotation == null) return
+        if (running || !available) return
         running = true
-        hasRotation = false
-        resetWindow()
-        sensors.registerListener(this, rotation, SensorManager.SENSOR_DELAY_GAME)
-        sensors.registerListener(this, linearAccel, SensorManager.SENSOR_DELAY_GAME)
+        hasAttitude = false
+        clockOffset = null
+        fusion.reset()
+        for (sensor in listOfNotNull(attitude, accel, gyro)) {
+            sensors!!.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME)
+        }
     }
 
     fun stop() {
         if (!running) return
         running = false
         sensors?.unregisterListener(this)
-        resetWindow()
-    }
-
-    /** Returns averaged world (east, north) acceleration in m/s^2 since the last call, or null. */
-    fun consumeHorizontalAccel(): Pair<Float, Float>? {
-        if (sampleCount == 0) return null
-        val east = sumEast / sampleCount
-        val north = sumNorth / sampleCount
-        resetWindow()
-        return east to north
-    }
-
-    private fun resetWindow() {
-        sumEast = 0f
-        sumNorth = 0f
-        sampleCount = 0
-        peakMagG = 0f
     }
 
     override fun onSensorChanged(event: SensorEvent) {
+        val v = event.values
         when (event.sensor.type) {
-            Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GAME_ROTATION_VECTOR -> {
-                SensorManager.getRotationMatrixFromVector(rotMatrix, event.values)
-                hasRotation = true
+            Sensor.TYPE_GAME_ROTATION_VECTOR, Sensor.TYPE_ROTATION_VECTOR -> {
+                SensorManager.getRotationMatrixFromVector(matrix, v)
+                hasAttitude = true
             }
-            Sensor.TYPE_LINEAR_ACCELERATION -> {
-                if (!hasRotation) return
-                val ax = event.values[0]
-                val ay = event.values[1]
-                val az = event.values[2]
-                // Row-major 3x3 rotation matrix: phone -> world (X=east, Y=north, Z=up)
-                val east = rotMatrix[0] * ax + rotMatrix[1] * ay + rotMatrix[2] * az
-                val north = rotMatrix[3] * ax + rotMatrix[4] * ay + rotMatrix[5] * az
-                sumEast += east
-                sumNorth += north
-                sampleCount++
-                val magG = kotlin.math.sqrt(east * east + north * north) / GRAVITY
-                if (magG > peakMagG) peakMagG = magG
+            Sensor.TYPE_GYROSCOPE -> if (hasAttitude) {
+                rotate(matrix, v[0], v[1], v[2], level)
+                fusion.onTurn(level[2])
+            }
+            Sensor.TYPE_LINEAR_ACCELERATION -> if (hasAttitude) {
+                rotate(matrix, v[0], v[1], v[2], level)
+                fusion.onAccel(event.timestamp + offset(event.timestamp), level[0], level[1], level[2], hasFix())
             }
         }
+    }
+
+    /** Some phones stamp sensor events with a clock that stops in deep sleep; fixes never do. */
+    private fun offset(timestamp: Long): Long = clockOffset ?: run {
+        val difference = elapsedRealtimeNanos() - timestamp
+        (if (abs(difference) > 1_000_000_000L) difference else 0L).also { clockOffset = it }
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit

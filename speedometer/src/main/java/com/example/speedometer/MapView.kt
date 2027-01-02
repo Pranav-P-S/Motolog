@@ -90,6 +90,7 @@ class MapView(context: Context, attrs: AttributeSet? = null) : View(context, att
     private var px = 0
     private var py = 0
     private var bearing = 0f
+    private var estimated = false
 
     /** Extends the route to the current position while recording. */
     var live = false
@@ -142,8 +143,10 @@ class MapView(context: Context, attrs: AttributeSet? = null) : View(context, att
         dark = true
     }
 
-    fun setPosition(lat: Double, lon: Double, bearing: Float?) {
+    /** An [estimated] position is drawn faintly. */
+    fun setPosition(lat: Double, lon: Double, bearing: Float?, estimated: Boolean = false) {
         positioned = true
+        this.estimated = estimated
         px = mercatorX(lon)
         py = mercatorY(lat)
         if (bearing != null) this.bearing = bearing
@@ -273,6 +276,7 @@ class MapView(context: Context, attrs: AttributeSet? = null) : View(context, att
             canvas.drawCircle(sx, sy, 9 * dp, scrubOuterPaint)
             canvas.drawCircle(sx, sy, 6 * dp, scrubInnerPaint)
         }
+        arrow.alpha = if (positioned && estimated) 130 else 255
         if (positioned) mark(canvas, arrow, px, py, bearing, world / WORLD, left, top)
         if (interactive) {
             canvas.drawText("© OpenStreetMap", width - 8 * dp, height - 20 * dp, creditPaint)
