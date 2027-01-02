@@ -28,6 +28,16 @@
             android:textColor="@color/route"
             android:textSize="10sp" />
 
+        <TextView
+            android:id="@+id/travel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
+            android:fontFeatureSettings="tnum"
+            android:maxLines="1"
+            android:textColor="@color/muted"
+            android:textSize="13sp" />
+
         <LinearLayout
             android:id="@+id/vehicle"
             android:layout_width="wrap_content"

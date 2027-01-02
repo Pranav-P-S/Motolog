@@ -18,10 +18,15 @@ enum class Vehicle(
 }
 
 /** Everything is stored in SI units and converted only for display. Stored by ordinal. */
-enum class SpeedUnit(val speed: String, val distance: String, val perMs: Float, private val metres: Double) {
-    KMH("km/h", "km", 3.6f, 1000.0),
-    MPH("mph", "mi", 2.236936f, 1609.344),
-    KNOTS("kn", "nmi", 1.943844f, 1852.0);
+enum class SpeedUnit(
+    val speed: String, val distance: String, val perMs: Float, private val metres: Double,
+    val height: String, private val perMetre: Double
+) {
+    KMH("km/h", "km", 3.6f, 1000.0, "m", 1.0),
+    MPH("mph", "mi", 2.236936f, 1609.344, "ft", 3.28084),
+    KNOTS("kn", "nmi", 1.943844f, 1852.0, "ft", 3.28084);
+
+    fun height(m: Double) = m * perMetre
 
     fun distance(m: Double) = m / metres
 
@@ -38,6 +43,19 @@ fun speedText(ms: Double, unit: SpeedUnit) = Math.round(ms * unit.perMs).toStrin
 private val twoDecimals = DecimalFormat("0.##") // main thread only
 
 fun formatDistance(metres: Double, unit: SpeedUnit): String = twoDecimals.format(unit.distance(metres))
+
+fun formatHeight(metres: Double, unit: SpeedUnit) = "${Math.round(unit.height(metres))} ${unit.height}"
+
+/** One of eight compass points and the exact heading, such as "NE 47°". */
+fun formatHeading(degrees: Float): String {
+    val whole = Math.floorMod(Math.round(degrees), 360)
+    return "${POINTS[(whole + 22) / 45 % 8]} $whole°"
+}
+
+/** The shorter way round from one direction to another, in degrees: negative is to the left. */
+fun turn(from: Float, to: Float) = ((to - from) % 360 + 540) % 360 - 180
+
+private val POINTS = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 
 fun formatDuration(millis: Long): String {
     val s = millis / 1000

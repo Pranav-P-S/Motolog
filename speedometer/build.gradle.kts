@@ -17,8 +17,8 @@ android {
         applicationId = "io.github.pranav_p_s.speedometer" // permanent: changing it breaks updates
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
     }
     if (!keystore.isEmpty) signingConfigs.create("release") {
         storeFile = file(keystore.getProperty("storeFile"))
@@ -51,4 +51,5 @@ android {
 // Deliberately no runtime dependencies: everything used is in the Android framework.
 dependencies {
     testImplementation(libs.junit)
+    testImplementation(libs.json) // stands in for Android's own
 }

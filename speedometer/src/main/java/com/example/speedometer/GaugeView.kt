@@ -8,8 +8,8 @@ import android.graphics.Path
 import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.View
+import android.widget.FrameLayout
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -18,7 +18,11 @@ import kotlin.math.sin
 private const val START_ANGLE = 150f
 private const val SWEEP = 240f
 
-class GaugeView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
+/**
+ * The dial, in two layers: what changes once a second at most stays as drawn while the needle and its arc move
+ * on top.
+ */
+class GaugeView(context: Context, attrs: AttributeSet?) : FrameLayout(context, attrs) {
     private val track = context.getColor(R.color.surface)
     private val muted = context.getColor(R.color.muted)
     private val accent = context.getColor(R.color.accent)
@@ -46,29 +50,47 @@ class GaugeView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     private var peak = 0f
     private var labelTexts = scale.labels.map(Int::toString)
     private var speedLabel = ""
-    private var target = 0f
-    private var shown = 0f
+    private val needleAt = Glide(rate = 6f, tolerance = 0.05f) // all but there when the next fix comes, a second later
     private var over = false
     private var frameAt = 0L
+    private var pace = 1f // of the phone's animations
+
+    private val face = object : View(context) {
+        override fun onDraw(canvas: Canvas) = drawFace(canvas)
+    }
+    private val hand = object : View(context) {
+        override fun onDraw(canvas: Canvas) = drawHand(canvas)
+    }
+
+    init {
+        addView(face)
+        addView(hand)
+    }
 
     /** Speeds are in [unit]. Beyond [max] the needle rests at the end while the number keeps counting. */
     fun set(speed: Float, max: Int, unit: String, over: Boolean, limit: Float, peak: Float) {
-        if (max != scale.max) {
+        val rescaled = max != scale.max
+        if (rescaled) {
             scale = GaugeScale(max)
             labelTexts = scale.labels.map(Int::toString)
             layoutTicks()
-        } else if (speed == target && unit == this.unit && over == this.over && limit == this.limit && peak == this.peak) {
-            return
         }
-        target = speed
-        speedLabel = speed.roundToInt().toString()
-        this.unit = unit
+        val label = speed.roundToInt().toString()
+        if (rescaled || label != speedLabel || unit != this.unit || over != this.over) {
+            speedLabel = label
+            this.unit = unit
+            contentDescription = "$label $unit"
+            face.invalidate()
+        }
+        if (rescaled || speed != needleAt.target || over != this.over || limit != this.limit || peak != this.peak) {
+            if (needleAt.resting) frameAt = 0
+            needleAt.target = speed
+            pace = context.animationScale
+            this.limit = limit
+            this.peak = peak
+            hand.invalidate()
+        }
         this.over = over
-        this.limit = limit
-        this.peak = peak
-        frameAt = 0
-        contentDescription = "$speedLabel $unit"
-        invalidate()
     }
 
     /** Degrees from the start of the dial, stopping at its end. */
@@ -100,23 +122,8 @@ class GaugeView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         listOf(cx + inner * x, cy + inner * y, cx + 0.77f * x, cy + 0.77f * y)
     }.toFloatArray()
 
-    override fun onDraw(canvas: Canvas) {
-        ease()
-        val sweep = sweepTo(shown)
-        val color = if (over) alert else accent
-
-        arc.strokeWidth = 0.145f * r
-        val a = r * 0.9275f
-        arc.color = track
-        canvas.drawArc(cx - a, cy - a, cx + a, cy + a, START_ANGLE, SWEEP, false, arc)
-        if (sweep > 0.5f) {
-            arc.color = color
-            canvas.drawArc(cx - a, cy - a, cx + a, cy + a, START_ANGLE, sweep, false, arc)
-        }
-
-        drawMark(canvas, peak, Color.WHITE)
-        drawMark(canvas, limit, alert)
-
+    private fun drawFace(canvas: Canvas) {
+        drawArc(canvas, track, SWEEP)
         fill.color = muted
         fill.strokeWidth = 0.011f * r
         canvas.drawLines(majorTicks, fill)
@@ -133,6 +140,23 @@ class GaugeView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
             )
         }
 
+        text.color = if (over) alert else Color.WHITE
+        text.textSize = 0.29f * r
+        canvas.drawText(speedLabel, cx, cy + 0.56f * r, text)
+        text.typeface = Typeface.DEFAULT
+        text.color = muted
+        text.textSize = 0.105f * r
+        canvas.drawText(unit, cx, cy + 0.73f * r, text)
+    }
+
+    private fun drawHand(canvas: Canvas) {
+        ease()
+        val sweep = sweepTo(needleAt.value)
+        val color = if (over) alert else accent
+        if (sweep > 0.5f) drawArc(canvas, color, sweep)
+        drawMark(canvas, peak, Color.WHITE)
+        drawMark(canvas, limit, alert)
+
         fill.color = color
         canvas.save()
         canvas.rotate(START_ANGLE + sweep, cx, cy)
@@ -143,14 +167,13 @@ class GaugeView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         canvas.drawCircle(cx, cy, 0.062f * r, fill)
         fill.color = color
         canvas.drawCircle(cx, cy, 0.04f * r, fill)
+    }
 
-        text.color = if (over) alert else Color.WHITE
-        text.textSize = 0.29f * r
-        canvas.drawText(speedLabel, cx, cy + 0.56f * r, text)
-        text.typeface = Typeface.DEFAULT
-        text.color = muted
-        text.textSize = 0.105f * r
-        canvas.drawText(unit, cx, cy + 0.73f * r, text)
+    private fun drawArc(canvas: Canvas, color: Int, sweep: Float) {
+        val a = r * 0.9275f
+        arc.strokeWidth = 0.145f * r
+        arc.color = color
+        canvas.drawArc(cx - a, cy - a, cx + a, cy + a, START_ANGLE, sweep, false, arc)
     }
 
     /** A line across the track, for speeds that are set and on the dial. */
@@ -166,15 +189,11 @@ class GaugeView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
 
     /** Glides the needle between the once-a-second fixes, then stops drawing until the next change. */
     private fun ease() {
-        val gap = target - shown
-        if (abs(gap) < 0.1f) {
-            shown = target
-            return
-        }
-        val now = drawingTime
-        val dt = if (frameAt == 0L) 16 else (now - frameAt).coerceIn(1, 100)
+        if (needleAt.resting) return
+        if (pace == 0f) return needleAt.finish()
+        val now = hand.drawingTime // the display's own clock, so that every frame moves the needle by its due
+        needleAt.step((if (frameAt == 0L) 16 else (now - frameAt).coerceIn(0, 100)) / pace)
         frameAt = now
-        shown += gap * dt / 200f
-        postInvalidateOnAnimation()
+        if (!needleAt.resting) hand.postInvalidateOnAnimation()
     }
 }

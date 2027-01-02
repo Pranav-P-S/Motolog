@@ -38,6 +38,8 @@ class RpmView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     private var shown = 0f
     private var label = "–"
     private var note = ""
+    private var caption = tag
+    private var pace = 1f // of the phone's animations
     private var frameAt = 0L
 
     /** [rpm] null shows a dash, with [note] saying why. */
@@ -48,6 +50,8 @@ class RpmView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         this.max = max
         this.note = note
         label = text
+        caption = if (note.isEmpty()) tag else "$tag · $note"
+        pace = context.animationScale
         target = value?.toFloat() ?: 0f
         frameAt = 0
         contentDescription = if (value == null) "$unit: $note" else "$value $unit"
@@ -67,7 +71,7 @@ class RpmView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
             canvas.drawRoundRect(x, top, x + pitch - 2.5f * dp, height.toFloat(), 1.5f * dp, 1.5f * dp, fill)
         }
         small.textAlign = Paint.Align.LEFT
-        canvas.drawText(if (note.isEmpty()) tag else "$tag · $note", 0f, small.textSize, small)
+        canvas.drawText(caption, 0f, small.textSize, small)
         small.textAlign = Paint.Align.RIGHT
         canvas.drawText(unit, width.toFloat(), small.textSize, small)
         canvas.drawText(label, width.toFloat(), height - 7 * dp, big)
@@ -76,14 +80,14 @@ class RpmView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     /** Readings come eight times a second; the bars glide between them. */
     private fun ease() {
         val gap = target - shown
-        if (abs(gap) < max / BARS / 4) {
+        if (pace == 0f || abs(gap) < max / BARS / 4) {
             shown = target
             return
         }
         val now = drawingTime
         val dt = if (frameAt == 0L) 16 else (now - frameAt).coerceIn(1, 100)
         frameAt = now
-        shown += gap * (dt / 90f).coerceAtMost(1f)
+        shown += gap * (dt / 90f / pace).coerceAtMost(1f)
         postInvalidateOnAnimation()
     }
 }

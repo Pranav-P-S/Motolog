@@ -3,10 +3,12 @@ package com.example.speedometer
 import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.Manifest.permission.POST_NOTIFICATIONS
+import android.Manifest.permission.RECORD_AUDIO
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
@@ -33,6 +35,8 @@ private const val GAUGE = 0
 private const val DIGITAL = 1
 private const val MAP = 2
 
+private const val ASKED_MICROPHONE = 1
+
 class MainActivity : Activity() {
     private val tracker = App.tracker
     private val prefs = tracker.prefs
@@ -53,6 +57,7 @@ class MainActivity : Activity() {
     private lateinit var lat: TextView
     private lateinit var lon: TextView
     private lateinit var timer: TextView
+    private lateinit var travel: TextView
     private lateinit var distance: TextView
     private lateinit var avgSpeed: TextView
     private lateinit var maxSpeed: TextView
@@ -72,6 +77,7 @@ class MainActivity : Activity() {
         lat = findViewById(R.id.lat)
         lon = findViewById(R.id.lon)
         timer = findViewById(R.id.timer)
+        travel = findViewById(R.id.travel)
         distance = findViewById(R.id.distance)
         avgSpeed = findViewById(R.id.avg_speed)
         maxSpeed = findViewById(R.id.max_speed)
@@ -128,7 +134,10 @@ class MainActivity : Activity() {
             showTab(MAP)
         }
         click(R.id.recenter) { map?.follow = true }
-        click(R.id.rpm) { if (prefs.engine == null) startActivity(Intent(this, CalibrationActivity::class.java)) }
+        click(R.id.rpm) {
+            if (prefs.engine == null) startActivity(Intent(this, CalibrationActivity::class.java))
+            else if (!canListen) requestPermissions(arrayOf(RECORD_AUDIO), ASKED_MICROPHONE)
+        }
 
         showVehicle()
         showMountMode()
@@ -169,8 +178,18 @@ class MainActivity : Activity() {
         val wanted = prefs.soundRpm && tracker.vehicle.maxRpm > 0 && prefs.tab != MAP
         rpm.visible = wanted
         if (!wanted) return
-        showRpm(prefs.engine.let { if (it == null) R.string.tap_to_calibrate else if (tachometer.start(it)) R.string.listening else R.string.microphone_busy })
+        val engine = prefs.engine
+        showRpm(
+            when {
+                engine == null -> R.string.tap_to_calibrate
+                !canListen -> R.string.need_microphone
+                tachometer.start(engine) -> R.string.listening
+                else -> R.string.microphone_busy
+            }
+        )
     }
+
+    private val canListen get() = checkSelfPermission(RECORD_AUDIO) == PERMISSION_GRANTED
 
     private fun showRpm(state: Int = R.string.listening) =
         rpm.set(engineRpm, tracker.vehicle.maxRpm.toFloat(), if (engineRpm == null) getString(state) else "")
@@ -202,14 +221,19 @@ class MainActivity : Activity() {
         }
         gps.show(
             if (estimate != null) getString(R.string.gps_estimating)
+            else if (tracker.autoPaused) getString(R.string.auto_paused)
             else getString(R.string.gps_status, getString(status), tracker.satellitesUsed, tracker.satellitesVisible)
         )
-        gps.setTextColor(getColor(if (estimate != null) R.color.experimental else R.color.muted))
+        gps.setTextColor(getColor(if (estimate != null || tracker.autoPaused) R.color.experimental else R.color.muted))
 
         odometer.set(odometerValue(), minDigits = 6)
         odometer.contentDescription = "${odometerValue()} ${unit.distance}"
         findViewById<TextView>(R.id.odometer_unit).show(unit.distance)
+        travel.show(
+            listOfNotNull(tracker.heading?.let(::formatHeading), tracker.height?.let { formatHeight(it, unit) }).joinToString("  ·  ")
+        )
         timer.show(formatDuration(tracker.elapsed))
+        timer.setTextColor(getColor(if (tracker.autoPaused) R.color.experimental else R.color.white))
         distance.tile(formatDistance(tracker.distance, unit), unit.distance, R.string.distance)
         avgSpeed.tile(speedText(averageSpeed(tracker.distance, tracker.elapsed), unit), unit.speed, R.string.avg_speed)
         maxSpeed.tile(speedText(meter.maxSpeed.toDouble(), unit), unit.speed, R.string.max_speed)
@@ -257,7 +281,6 @@ class MainActivity : Activity() {
         if (!isMap) {
             holder.removeAllViews()
             map = null
-            Tiles.clear()
         } else {
             val view = map ?: MapView(this).also {
                 map = it
@@ -275,6 +298,12 @@ class MainActivity : Activity() {
         showBars(darkIcons = isMap && !prefs.darkMap)
         if (reopened) listen()
         refresh()
+        if (reopened) fadeIn(findViewById(intArrayOf(R.id.gauge, R.id.digital, R.id.map_holder)[tab]))
+    }
+
+    private fun fadeIn(view: View) {
+        view.alpha = 0f
+        view.animate().alpha(1f).setDuration(150).withLayer()
     }
 
     private fun tintRecenter() {
@@ -315,6 +344,7 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
         if (permissions.isEmpty()) return // interrupted, not answered
+        if (code == ASKED_MICROPHONE) return listen()
         val start = startWhenAllowed
         startWhenAllowed = false
         if (tracker.hasPermission) {
@@ -353,6 +383,8 @@ class MainActivity : Activity() {
         item(getString(R.string.set_odometer), ::askOdometer).isEnabled = tracker.state == State.IDLE
         item(getString(R.string.always_on)) { prefs.alwaysOn = !prefs.alwaysOn }
             .setCheckable(true).isChecked = prefs.alwaysOn
+        item(getString(R.string.auto_pause)) { tracker.setAutoPause(!prefs.autoPause) }
+            .setCheckable(true).isChecked = prefs.autoPause
         item(getString(R.string.experimental_features)) { startActivity(Intent(this, ExperimentalActivity::class.java)) }
         popup.show()
     }
@@ -454,27 +486,9 @@ class MainActivity : Activity() {
             toast(R.string.route_need_gps)
             return
         }
-        val input = EditText(this).apply {
-            hint = getString(R.string.route_search_hint)
-            setSingleLine(true)
+        askText(R.string.route_search_title, R.string.route_search_hint, "", R.string.route_search_action, maxLength = 200) {
+            if (it.isNotEmpty()) searchPlaces(from, it)
         }
-        val margin = (20 * resources.displayMetrics.density).toInt()
-        val frame = FrameLayout(this).apply {
-            setPadding(margin, 0, margin, 0)
-            addView(input)
-        }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.route_search_title)
-            .setView(frame)
-            .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.route_search_action) { _, _ ->
-                val q = input.text.toString().trim()
-                if (q.isNotEmpty()) searchPlaces(from, q)
-            }
-            .create()
-        dialog.window?.setSoftInputMode(SOFT_INPUT_STATE_VISIBLE)
-        dialog.show()
-        input.requestFocus()
     }
 
     private fun searchPlaces(from: GeoPoint, query: String) {

@@ -8,7 +8,7 @@ Ad-free GPS speedometer and trip recorder for Android 8 and later. A separate ap
 
 ## Install
 
-1. On your phone, download [`Speedometer-v1.2.0.apk`](https://github.com/Pranav-P-S/Motolog/raw/main/releases/Speedometer-v1.2.0.apk) (one file for every phone) and open it.
+1. On your phone, download [`Speedometer-v1.3.0.apk`](https://github.com/Pranav-P-S/Motolog/raw/main/releases/Speedometer-v1.3.0.apk) (one file for every phone) and open it.
 2. If Android asks, allow your browser or file manager to install unknown apps.
 3. Open Speedometer and allow **precise** location. Without it there is no speed to show.
 
@@ -17,7 +17,7 @@ Play Protect may warn that it does not know the developer, as it does for apps f
 To check that the file is genuine, compare its signing certificate:
 
 ```bash
-apksigner verify --print-certs Speedometer-v1.2.0.apk
+apksigner verify --print-certs Speedometer-v1.3.0.apk
 # SHA-256: 9feb22776bc7bb07ac2249e5821c3cc491752d54c2ece9f20fedba4ff91c71ca
 ```
 
@@ -25,7 +25,11 @@ apksigner verify --print-certs Speedometer-v1.2.0.apk
 
 - Gauge, seven-segment and map views of the current speed
 - Trip recording with pause, distance, average and top speed; continues with the screen off
-- History with route thumbnails, trip details and multi-select delete
+- Optional auto-pause, which stops the trip's clock while you stand still
+- Heading and height above sea level while riding; metres climbed per trip
+- History with route thumbnails, trip details, names for trips, totals for the week, month and year, and multi-select delete
+- Share a trip as GPX (for Strava, OsmAnd or Google Earth) or as CSV for a spreadsheet
+- Back up all trips and odometers to one ZIP file and restore them, also on another phone; restoring only adds what is missing
 - An odometer per vehicle, settable to match the real one; deleting trips does not roll it back
 - Adjustable gauge maximum per vehicle (menu, or hold the gauge); the number keeps counting past the end of the dial
 - Speed alert, shown on the gauge along with the trip's top speed
@@ -66,7 +70,7 @@ Release signing reads `keystore.properties` in this folder (`storeFile`, `storeP
 
 ## Privacy
 
-Trips stay in the app's private storage and are excluded from backups. Map tiles come from OpenStreetMap, whose servers therefore see which areas are shown, including those of past trips when History is open. Searching for a destination sends what you typed to OpenStreetMap's Nominatim, and your position and the chosen place to the OSRM routing service. Nothing else is sent, and nothing at all unless a map is on screen.
+Trips stay in the app's private storage and are left out of Android's own backups. They leave the phone only when you share one or save a backup file yourself; neither is encrypted, and both show where you have been. Map tiles come from OpenStreetMap, whose servers therefore see which areas are shown, including those of past trips when History is open. Searching for a destination sends what you typed to OpenStreetMap's Nominatim, and your position and the chosen place to the OSRM routing service. Nothing else is sent, and nothing at all unless a map is on screen.
 
 The microphone is used only for the experimental engine speed, only while the gauge or digital view is on screen, and during calibration. Sound is analysed in memory and never saved or sent; calibration keeps only how strong each harmonic was.
 
@@ -84,6 +88,10 @@ No runtime libraries: framework views, `LocationManager` and SQLite only.
 | `DeadReckoner` | Speed and position without GPS; unit-tested |
 | `EngineSpectrum`, `EngineProfile` | Harmonics, calibration and RPM tracking; unit-tested |
 | `EngineMic` | Microphone, and the live tachometer |
+| `AutoPause` | Notices standing still and moving on; unit-tested |
+| `GaugeView`, `Glide` | The dial, and how its needle moves between fixes without passing the measured speed; `Glide` is unit-tested |
 | `GaugeScale` | Labels for any gauge maximum; unit-tested |
 | `Db` | Trips, and odometers maintained by triggers |
+| `TripExport`, `ExportProvider` | GPX and CSV files, lent to the app you share them with; formats unit-tested |
+| `TripBackup` | The backup file; refuses damaged or foreign ones; unit-tested |
 | `MapView`, `Tiles` | Slippy map with memory and disk tile caches |

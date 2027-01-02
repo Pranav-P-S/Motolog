@@ -47,6 +47,13 @@
             android:label="@string/calibrate"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Lends an exported trip to the app it is shared with. -->
+        <provider
+            android:name=".ExportProvider"
+            android:authorities="${applicationId}.export"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <service
             android:name=".TrackService"
             android:exported="false"

@@ -25,6 +25,7 @@ class TripActivity : Activity() {
     private lateinit var variantBtn: TextView
 
     private var start = 0L
+    private var name: String? = null
     private var maxSpeed = 0f
     private var durationMs = 0L
     private var highDetailStored = false
@@ -52,18 +53,29 @@ class TripActivity : Activity() {
         val panel = findViewById<View>(R.id.panel)
         val padding = panel.paddingBottom
         val side = panel.paddingLeft
+        val beside: View? = findViewById(R.id.side) // landscape only
+        val besideWidth = beside?.layoutParams?.width ?: 0
         edgeToEdge(findViewById(R.id.root)) { left, top, right, bottom ->
-            findViewById<View>(R.id.safe).setPadding(left, top, right, 0)
-            panel.setPadding(side + left, padding, side + right, padding + bottom)
+            if (beside == null) {
+                findViewById<View>(R.id.safe).setPadding(left, top, right, 0)
+                panel.setPadding(side + left, padding, side + right, padding + bottom)
+            } else {
+                findViewById<View>(R.id.safe).setPadding(left, top, 0, 0)
+                beside.layoutParams.width = besideWidth + right
+                panel.setPadding(side, padding + top, side + right, padding + bottom)
+            }
         }
         findViewById<View>(R.id.back).setOnClickListener { finish() }
+        findViewById<View>(R.id.more).setOnClickListener(::showMenu)
 
         val tracker = App.tracker
         val prefs = tracker.prefs
         val unit = prefs.unit
         start = intent.getLongExtra("start", 0)
+        name = if (saved != null) saved.getString("name") else intent.getStringExtra("name")
+        showName()
         findViewById<TextView>(R.id.date).run {
-            text = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(start)
+            text = dateText()
             setCompoundDrawablesRelativeWithIntrinsicBounds(
                 Vehicle.entries[intent.getIntExtra("vehicle", 0)].icon, 0, 0, 0
             )
@@ -84,6 +96,10 @@ class TripActivity : Activity() {
 
         tile(R.id.distance, "${formatDistance(metres, unit)} ${unit.distance}", R.string.distance)
         tile(R.id.duration, formatDuration(durationMs), R.string.duration)
+        if (intent.hasExtra("climb")) {
+            tile(R.id.climb, formatHeight(intent.getFloatExtra("climb", 0f).toDouble(), unit), R.string.climb)
+            findViewById<View>(R.id.climb).visible = true
+        }
         tile(R.id.avg_speed, "${speedText(averageSpeed(metres, durationMs), unit)} ${unit.speed}", R.string.avg_speed)
         tile(R.id.max_speed, "${speedText(maxSpeed.toDouble(), unit)} ${unit.speed}", R.string.max_speed)
         findViewById<TextView>(R.id.heatmap_max).text = "${speedText(maxSpeed.toDouble(), unit)} ${unit.speed}"
@@ -131,6 +147,44 @@ class TripActivity : Activity() {
                 viewHighDetail = false
             }
             applyDetailMode()
+        }
+    }
+
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putString("name", name)
+    }
+
+    private fun dateText() = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(start)
+
+    private fun showName() = findViewById<TextView>(R.id.name).run {
+        text = name
+        visible = name != null
+    }
+
+    private fun showMenu(anchor: View) {
+        val popup = PopupMenu(this, anchor)
+        fun item(title: Int, action: () -> Unit) = popup.menu.add(title).setOnMenuItemClickListener {
+            action()
+            true
+        }
+        item(R.string.rename, ::rename)
+        item(R.string.share_gpx) { share(TripExport.GPX) }
+        item(R.string.share_csv) { share(TripExport.CSV) }
+        popup.show()
+    }
+
+    private fun rename() = askText(R.string.rename, R.string.name_hint, name ?: "", R.string.save, maxLength = TripBackup.MAX_NAME) {
+        name = it.ifEmpty { null }
+        App.tracker.rename(start, name)
+        showName()
+    }
+
+    private fun share(format: TripExport) = App.tracker.export(start, format, name ?: dateText()) { file ->
+        when {
+            isFinishing || isDestroyed -> Unit
+            file == null -> Toast.makeText(this, R.string.export_failed, Toast.LENGTH_LONG).show()
+            else -> startActivity(Intent.createChooser(ExportProvider.shareIntent(this, file, format.mime), null))
         }
     }
 
@@ -271,5 +325,7 @@ class TripActivity : Activity() {
             .putExtra("max_accel_g", trip.stats.maxAccelG)
             .putExtra("max_brake_g", trip.stats.maxBrakeG)
             .putExtra("max_lat_g", trip.stats.maxLatG)
+            .putExtra("name", trip.name)
+            .apply { trip.climb?.let { putExtra("climb", it) } }
     }
 }

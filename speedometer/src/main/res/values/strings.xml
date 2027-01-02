@@ -37,6 +37,8 @@
     <string name="set_odometer">Set odometer</string>
     <string name="odometer_title">%1$s odometer (%2$s)</string>
     <string name="always_on">Keep screen on</string>
+    <string name="auto_pause">Auto-pause when standing still</string>
+    <string name="auto_paused">Paused until you move</string>
     <string name="off">Off</string>
     <string name="select">Select</string>
     <string name="selected">Selected</string>
@@ -48,6 +50,33 @@
         <item quantity="other">Delete %d trips?</item>
     </plurals>
     <string name="no_trips">No trips yet</string>
+    <string name="climb">Climb</string>
+    <string name="this_week">This week</string>
+    <string name="this_month">This month</string>
+    <string name="this_year">This year</string>
+    <plurals name="trip_count">
+        <item quantity="one">%d trip</item>
+        <item quantity="other">%d trips</item>
+    </plurals>
+    <string name="more">More options</string>
+    <string name="rename">Name this trip</string>
+    <string name="name_hint">Leave empty for no name</string>
+    <string name="save">Save</string>
+    <string name="share_gpx">Share as GPX (route)</string>
+    <string name="share_csv">Share as CSV (spreadsheet)</string>
+    <string name="export_failed">Could not write the file. Is the phone full?</string>
+    <string name="back_up">Back up all trips</string>
+    <string name="restore">Restore from a backup</string>
+    <string name="backup_mid_trip">Finish the running trip first</string>
+    <string name="backed_up">Trips and odometers backed up</string>
+    <string name="backup_failed">Could not write the backup</string>
+    <string name="not_a_backup">That file is not a Speedometer backup, or is damaged</string>
+    <string name="nothing_to_restore">All trips in that backup are already here</string>
+    <plurals name="restored">
+        <item quantity="one">%d trip restored</item>
+        <item quantity="other">%d trips restored</item>
+    </plurals>
+    <string name="no_file_app">No app to choose files with</string>
     <string name="trip_saved">Trip saved</string>
     <string name="trip_too_short">Too short to save</string>
     <string name="storage_error">Trip storage error. Is the phone full?</string>

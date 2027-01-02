@@ -14,7 +14,7 @@ Two small Android apps for people who ride. No ads and no accounts. Install eith
 | | What it does | Size | Needs | |
 | --- | --- | --- | --- | --- |
 | **MotoLog** | Tracks fuel, servicing, tyres and running costs | 3.6 MB | Android 7+ | [**Download APK**](https://github.com/Pranav-P-S/Motolog/raw/main/releases/MotoLog-v2.1.0.apk) |
-| **Speedometer** | Shows your GPS speed and records trips | 131 KB | Android 8+ | [**Download APK**](https://github.com/Pranav-P-S/Motolog/raw/main/releases/Speedometer-v1.2.0.apk) |
+| **Speedometer** | Shows your GPS speed and records trips | 152 KB | Android 8+ | [**Download APK**](https://github.com/Pranav-P-S/Motolog/raw/main/releases/Speedometer-v1.3.0.apk) |
 
 ## Install
 
@@ -62,7 +62,9 @@ A clean GPS speedometer that keeps recording with the screen off.
 
 - 🏁 **Three views:** gauge, digital and live map.
 - 🎯 **Your dial:** set the gauge to end at 100, 240 or anything from 10 to 500. The number keeps counting past it.
-- 🛣️ **Trips:** distance, time, average and top speed, with the route on a map.
+- 🛣️ **Trips:** distance, time, average and top speed, and height climbed, with the route on a map. Name them, and see totals for the week, month and year.
+- ⏸️ **Auto-pause:** stops the trip's clock while you stand still. Off by default.
+- 📤 **Your data:** share a trip as GPX or CSV, and back up every trip to one file.
 - 🔔 **Speed alert:** a sound and a mark on the dial.
 - 🪞 **Mirror mode:** reflects the right way round in your windscreen at night.
 - 📐 **Any phone angle:** acceleration, braking and cornering are measured however the phone sits.
@@ -80,10 +82,10 @@ Your records are stored on your phone. These features go online:
 
 MotoLog's app lock is a convenience, not encryption. It stays locked if your phone has no screen lock set up.
 
-Neither app is included in Android's own backup, so nothing is copied to your Google account. Before changing phones, save a backup from MotoLog and copy the file over:
+Neither app is included in Android's own backup, so nothing is copied to your Google account. Before changing phones, save a backup from each app and copy the files over:
 
 - **MotoLog:** **Settings → Full Backup**. On the new phone, add any vehicle to get started, then tap **Restore From Backup**. This replaces everything in the app. Units, currency and other settings aren't included.
-- **Speedometer:** trips can't be exported yet.
+- **Speedometer:** **History → ⋮ → Back up all trips**. Restoring adds the trips that aren't there yet.
 
 ## Build it yourself
 

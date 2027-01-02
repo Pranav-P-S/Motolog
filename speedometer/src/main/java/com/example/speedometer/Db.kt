@@ -12,13 +12,16 @@ class Trip(
     val distance: Double,
     val maxSpeed: Float,
     val vehicle: Vehicle,
-    val stats: TripStats = TripStats(highDetail = false)
+    val stats: TripStats = TripStats(highDetail = false),
+    /** Metres climbed, or null if unknown. */
+    val climb: Float? = null,
+    val name: String? = null
 ) {
     val avgSpeed get() = averageSpeed(distance, duration)
 }
 
 /** Not for the main thread: go through [Tracker]. */
-class Db(context: Context) : SQLiteOpenHelper(context, "trips.db", null, 2) {
+class Db(context: Context) : SQLiteOpenHelper(context, "trips.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -37,7 +40,9 @@ class Db(context: Context) : SQLiteOpenHelper(context, "trips.db", null, 2) {
                longest_brake_m REAL NOT NULL DEFAULT 0,
                max_accel_g REAL NOT NULL DEFAULT 0,
                max_brake_g REAL NOT NULL DEFAULT 0,
-               max_lat_g REAL NOT NULL DEFAULT 0)"""
+               max_lat_g REAL NOT NULL DEFAULT 0,
+               climb REAL,
+               name TEXT)"""
         )
         // Kept by triggers so it is always in step with trips, yet deleting a trip does not roll it back.
         db.execSQL("CREATE TABLE odometer(vehicle INTEGER PRIMARY KEY, metres REAL NOT NULL)")
@@ -68,10 +73,23 @@ class Db(context: Context) : SQLiteOpenHelper(context, "trips.db", null, 2) {
             db.execSQL("ALTER TABLE trips ADD COLUMN max_brake_g REAL NOT NULL DEFAULT 0")
             db.execSQL("ALTER TABLE trips ADD COLUMN max_lat_g REAL NOT NULL DEFAULT 0")
         }
+        if (old < 3) {
+            db.execSQL("ALTER TABLE trips ADD COLUMN climb REAL")
+            db.execSQL("ALTER TABLE trips ADD COLUMN name TEXT")
+        }
     }
 
-    /** Updates the trip's earlier checkpoint, or inserts its first. (SQLite before Android 11 has no upsert.) */
+    /**
+     * Updates the trip's earlier checkpoint, or inserts its first. (SQLite before Android 11 has no upsert.)
+     * Leaves the name alone.
+     */
     fun save(t: Trip, route: ByteArray) {
+        val values = values(t, route)
+        val db = writableDatabase
+        if (db.update("trips", values, "start = ${t.start}", null) == 0) db.insertOrThrow("trips", null, values)
+    }
+
+    private fun values(t: Trip, route: ByteArray): ContentValues {
         val s = t.stats
         val values = ContentValues()
         values.put("start", t.start)
@@ -89,14 +107,45 @@ class Db(context: Context) : SQLiteOpenHelper(context, "trips.db", null, 2) {
         values.put("max_accel_g", s.maxAccelG)
         values.put("max_brake_g", s.maxBrakeG)
         values.put("max_lat_g", s.maxLatG)
+        values.put("climb", t.climb)
+        return values
+    }
+
+    fun rename(start: Long, name: String?) =
+        writableDatabase.execSQL("UPDATE trips SET name = ? WHERE start = ?", arrayOf(name, start))
+
+    /**
+     * Adds the trips that are not here yet and returns how many. Each odometer ends at the backup's reading plus
+     * what only this phone has recorded, and never goes down.
+     */
+    fun restore(backup: TripBackup.Reader): Int {
         val db = writableDatabase
-        if (db.update("trips", values, "start = ${t.start}", null) == 0) db.insertOrThrow("trips", null, values)
+        db.beginTransaction()
+        try {
+            val here = trips()
+            val known = here.mapTo(HashSet()) { it.start }
+            val before = Vehicle.entries.map(::odometer)
+            var added = 0
+            backup.forEachRoute { trip, route ->
+                if (!known.add(trip.start)) return@forEachRoute
+                db.insertOrThrow("trips", null, values(trip, route).apply { put("name", trip.name) })
+                added++
+            }
+            for (v in Vehicle.entries) {
+                val extra = here.filter { it.vehicle == v && it.start !in backup.trips }.sumOf { it.distance }
+                setOdometer(v, maxOf(before[v.ordinal], (backup.odometers[v] ?: 0.0) + extra))
+            }
+            db.setTransactionSuccessful()
+            return added
+        } finally {
+            db.endTransaction()
+        }
     }
 
     fun trips(): List<Trip> = readableDatabase.rawQuery(
         """SELECT start, duration, distance, max_speed, vehicle,
            high_detail, mount_mode, brake_ms, accel_ms, brake_count,
-           longest_brake_m, max_accel_g, max_brake_g, max_lat_g
+           longest_brake_m, max_accel_g, max_brake_g, max_lat_g, climb, name
            FROM trips ORDER BY start DESC""", null
     ).use { c ->
         List(c.count) {
@@ -113,13 +162,18 @@ class Db(context: Context) : SQLiteOpenHelper(context, "trips.db", null, 2) {
                 maxBrakeG = c.getFloat(12),
                 maxLatG = c.getFloat(13)
             )
-            Trip(c.getLong(0), c.getLong(1), c.getDouble(2), c.getFloat(3), Vehicle.entries[c.getInt(4)], stats)
+            Trip(
+                c.getLong(0), c.getLong(1), c.getDouble(2), c.getFloat(3), Vehicle.entries[c.getInt(4)], stats,
+                climb = if (c.isNull(14)) null else c.getFloat(14), name = c.getString(15)
+            )
         }
     }
 
-    fun route(start: Long): Route? =
+    fun route(start: Long): Route? = routeBytes(start)?.let(Route::fromBytes)
+
+    fun routeBytes(start: Long): ByteArray? =
         readableDatabase.rawQuery("SELECT route FROM trips WHERE start = $start", null).use {
-            if (it.moveToFirst()) Route.fromBytes(it.getBlob(0)) else null
+            if (it.moveToFirst()) it.getBlob(0) else null
         }
 
     /** Strips per-point telemetry and motion stats down to the compact low-data variant. */

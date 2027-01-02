@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.util.AttributeSet
@@ -15,6 +16,8 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
+import android.view.animation.AnimationUtils
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.log2
 import kotlin.math.max
@@ -23,6 +26,21 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 private const val MAX_TILE_ZOOM = 19
+
+/** Speeds are told apart by this many colours: one path each, as drawing every step by itself is slow. */
+private const val HEAT_LEVELS = 32
+private val HEAT_COLORS = IntArray(HEAT_LEVELS) { speedColor(it.toFloat(), HEAT_LEVELS - 1f) }
+
+private fun heatLevel(speed: Float, maxSpeed: Float) = (speed / maxSpeed * (HEAT_LEVELS - 1)).roundToInt().coerceIn(0, HEAT_LEVELS - 1)
+
+private const val GLIDE = 1000f // ms, the time between fixes
+private const val MAX_GLIDE = 20_000 // map units, under 800 m; anything further is a jump, not a movement
+
+private fun Paint.line() {
+    style = Paint.Style.STROKE
+    strokeCap = Paint.Cap.ROUND
+    strokeJoin = Paint.Join.ROUND
+}
 
 /** Swaps light and dark while keeping hues (invert, then rotate hue by half a turn), tinted night blue. */
 private val DARK = ColorMatrixColorFilter(
@@ -35,6 +53,84 @@ private val DARK = ColorMatrixColorFilter(
         )
     )
 )
+
+/**
+ * A route as lines on the screen, one path per colour. Worked out a little past the edges and then kept: panning
+ * only moves it, so it is done again just when the view has moved far, or the zoom or the route has changed.
+ */
+private class Lines(colors: Int = 1) {
+    private val paths = Array(colors) { Path() }
+    private var xy: IntArray? = null
+    private var count = 0
+    private var scale = 0.0
+    private var left = 0.0
+    private var top = 0.0
+    private var width = 0
+    private var height = 0
+
+    fun forget() {
+        xy = null
+    }
+
+    /** False if these lines will not do for this view, which they then expect to be [build]t for. */
+    fun cover(xy: IntArray, count: Int, scale: Double, left: Double, top: Double, width: Int, height: Int): Boolean {
+        if (xy === this.xy && count == this.count && scale == this.scale && width == this.width && height == this.height &&
+            abs(left - this.left) <= width / 2 && abs(top - this.top) <= height / 2
+        ) return true
+        this.xy = xy
+        this.count = count
+        this.scale = scale
+        this.left = left
+        this.top = top
+        this.width = width
+        this.height = height
+        return false
+    }
+
+    /** Merges steps under [minStep] pixels. [color] picks the path for the step that ends at a point. */
+    inline fun build(minStep: Float, color: (Int) -> Int) {
+        for (path in paths) path.rewind()
+        val xy = xy!!
+        if (count < 2) return
+        val minX = -width / 2 - EDGE
+        val maxX = width * 1.5f + EDGE
+        val minY = -height / 2 - EDGE
+        val maxY = height * 1.5f + EDGE
+        var joined = -1 // the path that ends where this step begins
+        var x0 = (xy[0] * scale - left).toFloat()
+        var y0 = (xy[1] * scale - top).toFloat()
+        for (i in 1 until count) {
+            val x = (xy[2 * i] * scale - left).toFloat()
+            val y = (xy[2 * i + 1] * scale - top).toFloat()
+            if (i < count - 1 && abs(x - x0) < minStep && abs(y - y0) < minStep) continue
+            if (max(x, x0) > minX && min(x, x0) < maxX && max(y, y0) > minY && min(y, y0) < maxY) {
+                val now = color(i)
+                if (now != joined) paths[now].moveTo(x0, y0)
+                paths[now].lineTo(x, y)
+                joined = now
+            } else {
+                joined = -1
+            }
+            x0 = x
+            y0 = y
+        }
+    }
+
+    fun draw(canvas: Canvas, paint: Paint, left: Double, top: Double, colors: IntArray? = null) {
+        canvas.save()
+        canvas.translate((this.left - left).toFloat(), (this.top - top).toFloat())
+        for (i in paths.indices) {
+            if (paths[i].isEmpty) continue
+            if (colors != null) paint.color = colors[i]
+            canvas.drawPath(paths[i], paint)
+        }
+        canvas.restore()
+    }
+
+    private companion object {
+        const val EDGE = 20f // px, more than half a line's width
+    }
+}
 
 /** Minimal slippy map: OpenStreetMap tiles, one route and one position. */
 class MapView(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
@@ -49,19 +145,18 @@ class MapView(context: Context, attrs: AttributeSet? = null) : View(context, att
 
     private val tilePaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val routePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = context.getColor(R.color.route)
         strokeWidth = 4 * dp
-        strokeCap = Paint.Cap.ROUND
+        line()
     }
     private val plannedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFF1A73E8.toInt()
         strokeWidth = 5 * dp
-        strokeCap = Paint.Cap.ROUND
+        line()
     }
     private val altPlannedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0x9990A4AE.toInt()
         strokeWidth = 4 * dp
-        strokeCap = Paint.Cap.ROUND
+        line()
     }
     private val scrubOuterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
@@ -77,26 +172,50 @@ class MapView(context: Context, attrs: AttributeSet? = null) : View(context, att
     }
     private val source = Rect()
     private val target = Rect()
-    private val lines = FloatArray(4 * 256)
+    private val routeColor = context.getColor(R.color.route)
+    private val routeLines = Lines()
+    private val heatLines by lazy(LazyThreadSafetyMode.NONE) { Lines(HEAT_LEVELS) }
     private val arrow = context.getDrawable(R.drawable.ic_position)!!
     private val pin = context.getDrawable(R.drawable.ic_pin)!!
 
     private var route: Route? = null
     private var plannedRoutes: List<PlannedRoute> = emptyList()
+    private var plannedLines: List<Lines> = emptyList()
     private var selectedPlannedIndex = 0
     private var fitPending = false
     private var fitPlannedPending = false
     private var positioned = false
+
+    // The marker, on its way from one fix to the next
     private var px = 0
     private var py = 0
     private var bearing = 0f
+    private var fromX = 0
+    private var fromY = 0
+    private var fromBearing = 0f
+    private var toX = 0
+    private var toY = 0
+    private var toBearing = 0f
+    private var movedAt = 0L
+    private var moving = false
+    private var glideTime = GLIDE // ms, shorter if the phone speeds up animations
+    private var drawnPoints = 0 // of a live route: the newest ones lie ahead of a marker that is under way
+    private var pointsAtFix = 0
     private var estimated = false
 
     /** Extends the route to the current position while recording. */
     var live = false
+        set(value) {
+            if (field != value) invalidate()
+            field = value
+        }
 
-    /** Thumbnails are not interactive and carry no credit line. */
+    /** Thumbnails are not interactive and carry no credit line. They are drawn once and then moved as a picture. */
     var interactive = false
+        set(value) {
+            field = value
+            setLayerType(if (value) LAYER_TYPE_NONE else LAYER_TYPE_HARDWARE, null)
+        }
 
     /** Colors the route from blue (0) to red (max speed) when telemetry is present. */
     var heatmap = false
@@ -107,6 +226,11 @@ class MapView(context: Context, attrs: AttributeSet? = null) : View(context, att
 
     /** Reference top speed (m/s) used to normalize the heatmap gradient. */
     var heatmapMaxSpeed = 0f
+        set(value) {
+            field = value
+            heatLines.forget()
+            invalidate()
+        }
 
     /** When true, dragging touches scrub along the route instead of panning the map. */
     var scrubEnabled = false
@@ -141,20 +265,59 @@ class MapView(context: Context, attrs: AttributeSet? = null) : View(context, att
 
     init {
         dark = true
+        interactive = false
     }
 
-    /** An [estimated] position is drawn faintly. */
+    /** Moves the marker there in step with the once-a-second fixes. An [estimated] position is drawn faintly. */
     fun setPosition(lat: Double, lon: Double, bearing: Float?, estimated: Boolean = false) {
-        positioned = true
+        val x = mercatorX(lon)
+        val y = mercatorY(lat)
+        val direction = bearing ?: toBearing
+        if (positioned && x == toX && y == toY && direction == toBearing && estimated == this.estimated) return
+        val far = abs(x.toLong() - toX) + abs(y.toLong() - toY) > MAX_GLIDE
         this.estimated = estimated
-        px = mercatorX(lon)
-        py = mercatorY(lat)
-        if (bearing != null) this.bearing = bearing
+        fromX = px
+        fromY = py
+        fromBearing = this.bearing
+        toX = x
+        toY = y
+        toBearing = direction
+        moving = true
+        drawnPoints = pointsAtFix
+        pointsAtFix = route?.size ?: 0
+        glideTime = GLIDE * context.animationScale
+        if (!positioned || far || glideTime == 0f) arrive()
+        positioned = true
+        movedAt = AnimationUtils.currentAnimationTimeMillis()
         if (follow) centre()
         invalidate()
     }
 
+    private fun arrive() {
+        moving = false
+        px = toX
+        py = toY
+        bearing = toBearing
+        drawnPoints = Int.MAX_VALUE
+    }
+
+    /** Where the marker is in this frame. */
+    private fun glide() {
+        if (!moving) return
+        val part = (drawingTime - movedAt).coerceAtLeast(0) / glideTime
+        if (part >= 1) {
+            arrive()
+        } else {
+            px = fromX + ((toX - fromX) * part).roundToInt()
+            py = fromY + ((toY - fromY) * part).roundToInt()
+            bearing = fromBearing + turn(fromBearing, toBearing) * part
+            postInvalidateOnAnimation()
+        }
+        if (follow) centre()
+    }
+
     fun setLiveRoute(route: Route) {
+        if (this.route !== route) invalidate()
         this.route = route
     }
 
@@ -167,6 +330,7 @@ class MapView(context: Context, attrs: AttributeSet? = null) : View(context, att
 
     /** Shows alternative planned routes on the live map. */
     fun setPlannedRoutes(routes: List<PlannedRoute>, selectedIndex: Int = 0, fit: Boolean = false) {
+        if (routes !== plannedRoutes) plannedLines = routes.map { Lines() }
         plannedRoutes = routes
         selectedPlannedIndex = selectedIndex.coerceIn(0, (routes.size - 1).coerceAtLeast(0))
         if (fit && routes.isNotEmpty()) {
@@ -250,6 +414,7 @@ class MapView(context: Context, attrs: AttributeSet? = null) : View(context, att
     // --- Drawing. Runs on every pan frame. ---
 
     override fun onDraw(canvas: Canvas) {
+        glide()
         if (fitPending) {
             fitPending = false
             route?.takeIf { it.size > 0 }?.let(::fit)
@@ -271,7 +436,7 @@ class MapView(context: Context, attrs: AttributeSet? = null) : View(context, att
             scrubInnerPaint.color = if (heatmap && route.hasTelemetry) {
                 speedColor(route.speed(scrubIndex), heatmapMaxSpeed)
             } else {
-                context.getColor(R.color.route)
+                routeColor
             }
             canvas.drawCircle(sx, sy, 9 * dp, scrubOuterPaint)
             canvas.drawCircle(sx, sy, 6 * dp, scrubInnerPaint)
@@ -319,111 +484,45 @@ class MapView(context: Context, attrs: AttributeSet? = null) : View(context, att
     private fun drawPlannedRoutes(canvas: Canvas, scale: Double, left: Double, top: Double) {
         // Draw unselected alternatives first so the chosen route sits cleanly on top.
         for (idx in plannedRoutes.indices) {
-            if (idx == selectedPlannedIndex) continue
-            drawXyPolyline(canvas, plannedRoutes[idx].xy, altPlannedPaint, scale, left, top)
+            if (idx != selectedPlannedIndex) drawPlanned(canvas, idx, altPlannedPaint, scale, left, top)
         }
         val chosen = plannedRoutes.getOrNull(selectedPlannedIndex) ?: return
-        drawXyPolyline(canvas, chosen.xy, plannedPaint, scale, left, top)
+        drawPlanned(canvas, selectedPlannedIndex, plannedPaint, scale, left, top)
         val count = chosen.xy.size / 2
         if (count > 0) {
             mark(canvas, pin, chosen.xy[2 * (count - 1)], chosen.xy[2 * (count - 1) + 1], 0f, scale, left, top)
         }
     }
 
-    private fun drawXyPolyline(
-        canvas: Canvas,
-        xy: IntArray,
-        paint: Paint,
-        scale: Double,
-        left: Double,
-        top: Double
-    ) {
-        val count = xy.size / 2
-        if (count < 2) return
-        val edge = paint.strokeWidth
-        val minStep = 2 * dp
-        var n = 0
-        var x0 = (xy[0] * scale - left).toFloat()
-        var y0 = (xy[1] * scale - top).toFloat()
-        for (i in 1 until count) {
-            val x = (xy[2 * i] * scale - left).toFloat()
-            val y = (xy[2 * i + 1] * scale - top).toFloat()
-            if (i < count - 1 && x - x0 < minStep && x0 - x < minStep && y - y0 < minStep && y0 - y < minStep) continue
-            if (max(x, x0) > -edge && min(x, x0) < width + edge && max(y, y0) > -edge && min(y, y0) < height + edge) {
-                lines[n++] = x0
-                lines[n++] = y0
-                lines[n++] = x
-                lines[n++] = y
-                if (n == lines.size) {
-                    canvas.drawLines(lines, 0, n, paint)
-                    n = 0
-                }
-            }
-            x0 = x
-            y0 = y
-        }
-        canvas.drawLines(lines, 0, n, paint)
+    private fun drawPlanned(canvas: Canvas, index: Int, paint: Paint, scale: Double, left: Double, top: Double) {
+        val xy = plannedRoutes[index].xy
+        val lines = plannedLines[index]
+        if (!lines.cover(xy, xy.size / 2, scale, left, top, width, height)) lines.build(2 * dp) { 0 }
+        lines.draw(canvas, paint, left, top)
     }
 
     private fun drawRoute(canvas: Canvas, route: Route, scale: Double, left: Double, top: Double) {
-        val useHeatmap = heatmap && route.hasTelemetry && heatmapMaxSpeed > 0f
-        if (!useHeatmap) {
-            routePaint.color = context.getColor(R.color.route)
-            drawRouteFlat(canvas, route, scale, left, top)
+        if (heatmap && route.hasTelemetry && heatmapMaxSpeed > 0f) {
+            if (!heatLines.cover(route.xy, route.size, scale, left, top, width, height)) {
+                heatLines.build(2 * dp) { heatLevel(route.speed(it), heatmapMaxSpeed) }
+            }
+            heatLines.draw(canvas, routePaint, left, top, HEAT_COLORS)
         } else {
-            drawRouteHeatmap(canvas, route, scale, left, top)
+            routePaint.color = routeColor
+            // While recording, the line ends at the marker.
+            val toMarker = live && positioned
+            val known = if (toMarker) min(route.size, drawnPoints).coerceAtLeast(1) else route.size
+            if (!routeLines.cover(route.xy, known, scale, left, top, width, height)) routeLines.build(2 * dp) { 0 }
+            routeLines.draw(canvas, routePaint, left, top)
+            if (toMarker) canvas.drawLine(
+                (route.x(known - 1) * scale - left).toFloat(), (route.y(known - 1) * scale - top).toFloat(),
+                (px * scale - left).toFloat(), (py * scale - top).toFloat(), routePaint
+            )
         }
         if (!live && !positioned) {
             val end = route.size - 1
             mark(canvas, arrow, route.x(0), route.y(0), 0f, scale, left, top)
             mark(canvas, pin, route.x(end), route.y(end), 0f, scale, left, top)
-        }
-    }
-
-    private fun drawRouteFlat(canvas: Canvas, route: Route, scale: Double, left: Double, top: Double) {
-        val edge = routePaint.strokeWidth
-        val minStep = 2 * dp
-        var n = 0
-        var x0 = (route.x(0) * scale - left).toFloat()
-        var y0 = (route.y(0) * scale - top).toFloat()
-        val last = if (live && positioned) route.size else route.size - 1
-        for (i in 1..last) {
-            val x = ((if (i < route.size) route.x(i) else px) * scale - left).toFloat()
-            val y = ((if (i < route.size) route.y(i) else py) * scale - top).toFloat()
-            // Merge steps too small to see, and skip lines entirely off one side.
-            if (i < last && x - x0 < minStep && x0 - x < minStep && y - y0 < minStep && y0 - y < minStep) continue
-            if (max(x, x0) > -edge && min(x, x0) < width + edge && max(y, y0) > -edge && min(y, y0) < height + edge) {
-                lines[n++] = x0
-                lines[n++] = y0
-                lines[n++] = x
-                lines[n++] = y
-                if (n == lines.size) {
-                    canvas.drawLines(lines, 0, n, routePaint)
-                    n = 0
-                }
-            }
-            x0 = x
-            y0 = y
-        }
-        canvas.drawLines(lines, 0, n, routePaint)
-    }
-
-    private fun drawRouteHeatmap(canvas: Canvas, route: Route, scale: Double, left: Double, top: Double) {
-        val edge = routePaint.strokeWidth
-        val minStep = 2 * dp
-        var x0 = (route.x(0) * scale - left).toFloat()
-        var y0 = (route.y(0) * scale - top).toFloat()
-        val last = route.size - 1
-        for (i in 1..last) {
-            val x = (route.x(i) * scale - left).toFloat()
-            val y = (route.y(i) * scale - top).toFloat()
-            if (i < last && x - x0 < minStep && x0 - x < minStep && y - y0 < minStep && y0 - y < minStep) continue
-            if (max(x, x0) > -edge && min(x, x0) < width + edge && max(y, y0) > -edge && min(y, y0) < height + edge) {
-                routePaint.color = speedColor(route.speed(i), heatmapMaxSpeed)
-                canvas.drawLine(x0, y0, x, y, routePaint)
-            }
-            x0 = x
-            y0 = y
         }
     }
 

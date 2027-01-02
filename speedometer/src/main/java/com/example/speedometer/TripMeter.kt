@@ -3,11 +3,13 @@ package com.example.speedometer
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.asin
+import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.sinh
 import kotlin.math.sqrt
 
 /** Below this (m/s) a GPS speed is indistinguishable from standing still. */
@@ -47,10 +49,17 @@ class TripMeter(mountMode: MountMode = MountMode.MOUNT) {
     var maxLatG = 0f
         private set
 
+    private val climbing = Climb()
+
+    /** Metres climbed, or null if GPS never gave a height. */
+    val climb get() = climbing.total
+
     private var anchored = false
     private var lat = 0.0
     private var lon = 0.0
     private var time = 0L
+    private var clock = 0L
+    private var height: Float? = null
     private var prevSpeed = 0f
     private var recordedMs = 0L
     private var sincePoint = 0.0
@@ -70,6 +79,10 @@ class TripMeter(mountMode: MountMode = MountMode.MOUNT) {
         maxLatG = maxLatG
     )
 
+    /**
+     * [clockMs] is the real time since the trip began. [altitude] is the height GPS gives, good for measuring
+     * climbs; [height] is the one above sea level, if known.
+     */
     fun add(
         lat: Double,
         lon: Double,
@@ -79,7 +92,10 @@ class TripMeter(mountMode: MountMode = MountMode.MOUNT) {
         bearingRad: Float? = null,
         worldAxEast: Float? = null,
         worldAyNorth: Float? = null,
-        gap: Gap? = null
+        gap: Gap? = null,
+        clockMs: Long = 0L,
+        altitude: Double? = null,
+        height: Float? = null
     ) {
         if (accuracy > MAX_ACCURACY) return
         var dtMs = 0L
@@ -98,6 +114,7 @@ class TripMeter(mountMode: MountMode = MountMode.MOUNT) {
             // but keep the clock current or the jump check above would weaken the longer we stand.
             if (speed < MIN_SPEED && metres < 3 * accuracy) {
                 time = nanos
+                clock = clockMs
                 prevSpeed = 0f
                 endBrakeEvent()
                 return
@@ -113,10 +130,14 @@ class TripMeter(mountMode: MountMode = MountMode.MOUNT) {
         } else {
             fusion.reset()
             endBrakeEvent()
+            climbing.restart()
         }
+        if (altitude != null) climbing.add(altitude)
         this.lat = lat
         this.lon = lon
         time = nanos
+        clock = clockMs
+        this.height = height
         prevSpeed = speed
         if (speed > maxSpeed) maxSpeed = speed
         if (!anchored || sincePoint >= route.spacing) addPoint(speed)
@@ -147,7 +168,7 @@ class TripMeter(mountMode: MountMode = MountMode.MOUNT) {
             val at = offset(lat, lon, east, north)
             route.add(
                 x = mercatorX(at.lon), y = mercatorY(at.lat), speed = p.speed,
-                elapsedMs = recordedMs + p.millis, distanceM = distance + metres
+                elapsedMs = recordedMs + p.millis, distanceM = distance + metres, clockMs = clock + p.millis
             )
         }
     }
@@ -203,10 +224,59 @@ class TripMeter(mountMode: MountMode = MountMode.MOUNT) {
             elapsedMs = recordedMs,
             longG = fusion.longG,
             latG = fusion.latG,
-            distanceM = distance
+            distanceM = distance,
+            clockMs = clock,
+            height = height
         )
         sincePoint = 0.0
     }
+}
+
+/** Adds up climbs from GPS heights, which wander by several metres even on the flat. */
+class Climb {
+    var total: Float? = null
+        private set
+    private var count = 0
+    private var smooth = 0.0
+    private var base = 0.0
+
+    fun add(altitude: Double) {
+        if (total == null) total = 0f
+        // The first few are averaged for a firm base, as any one of them can be well off.
+        if (count < SETTLING) {
+            smooth += (altitude - smooth) / ++count
+            base = smooth
+            return
+        }
+        smooth += SMOOTHING * (altitude - smooth)
+        // Only a clear change counts, up or down, so that the wandering does not add up.
+        if (smooth > base + STEP) total = total!! + (smooth - base).toFloat()
+        if (abs(smooth - base) > STEP) base = smooth
+    }
+
+    /** Heights before and after a break are not compared. */
+    fun restart() {
+        count = 0
+        smooth = 0.0
+    }
+
+    private companion object {
+        const val SMOOTHING = 0.2
+        const val SETTLING = 10
+        const val STEP = 5.0 // metres
+    }
+}
+
+/**
+ * How far sea level lies above the height GPS counts from at this place, as most receivers report in their
+ * GGA sentences; null if this is not one or does not say.
+ */
+fun seaLevelIn(nmea: String): Double? {
+    if (!nmea.startsWith("$") || !nmea.startsWith("GGA", 3)) return null
+    // $GPGGA,time,lat,N,lon,E,quality,satellites,hdop,height,M,sea level,M,...
+    val fields = nmea.split(',')
+    if (fields.size < 12 || fields[6] == "0" || fields[6].isEmpty()) return null
+    return fields[11].toDoubleOrNull()?.takeIf { it != 0.0 } // 0 is how some receivers say they don't know
 }
 
 /** Web-Mercator world size. 30 bits is under 4 cm per step at the equator. */
@@ -218,6 +288,10 @@ fun mercatorY(lat: Double): Int {
     val s = sin(Math.toRadians(lat.coerceIn(-85.05, 85.05)))
     return ((0.5 - ln((1 + s) / (1 - s)) / (4 * PI)) * WORLD).toInt()
 }
+
+fun longitude(x: Int) = x.toDouble() / WORLD * 360 - 180
+
+fun latitude(y: Int) = Math.toDegrees(atan(sinh(PI * (1 - 2.0 * y / WORLD))))
 
 fun metresBetween(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
     val a = sin(Math.toRadians(lat2 - lat1) / 2).pow(2) +
