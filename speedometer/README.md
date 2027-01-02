@@ -34,7 +34,7 @@ apksigner verify --print-certs Speedometer-v1.1.0.apk
 
 ### Experimental
 
-Off until you turn them on under menu → **Experimental features**.
+These are in the source code but not yet in the v1.1.0 download, so build the app to try them. They stay off until you turn them on under menu → **Experimental features**.
 
 **Keep going without GPS.** In tunnels and car parks, speed, distance and position are estimated from the motion sensors, for up to 3 minutes on a mount or 1 minute in a pocket. Estimates are labelled on screen. When GPS returns, the estimated path is bent to meet it, or dropped for a straight line if it was far off. Top speed and speed alerts use GPS alone.
 
