@@ -64,6 +64,7 @@ fun TyrePressureScreen(
         mutableStateOf(String.format(Locale.US, "%.0f", disp))
     }
 
+    val newestFirst = remember(logs) { logs.sortedByDescending { it.timestamp } }
     val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
 
     Scaffold(
@@ -198,7 +199,7 @@ fun TyrePressureScreen(
                     )
                 }
             } else {
-                items(logs.sortedByDescending { it.timestamp }, key = { it.id }) { log ->
+                items(newestFirst, key = { it.id }, contentType = { "log" }) { log ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -211,7 +212,7 @@ fun TyrePressureScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 val frontDisp = UnitConverter.convertPressure(log.frontPressurePsi, pressureUnit)
                                 val rearDisp = UnitConverter.convertPressure(log.rearPressurePsi, pressureUnit)
                                 Text(

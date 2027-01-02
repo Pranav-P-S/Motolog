@@ -9,6 +9,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -40,6 +43,7 @@ import com.example.motolog.data.repository.PreferencesRepository
 import com.example.motolog.data.vault.DataBackupRestoreManager
 import com.example.motolog.data.vault.FullBackupData
 import com.example.motolog.data.vault.LocalMediaVault
+import com.example.motolog.domain.tco.VehicleComparison
 import com.example.motolog.service.MotoLogAppWidgetProvider
 import com.example.motolog.ui.components.BiometricPromptGate
 import com.example.motolog.ui.components.HapticManager
@@ -47,8 +51,13 @@ import com.example.motolog.ui.components.LocalHapticManager
 import com.example.motolog.ui.screens.*
 import com.example.motolog.ui.theme.MotoLogTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.InputStream
 
 class MainActivity : AppCompatActivity() {
 
@@ -219,6 +228,11 @@ fun BiometricLockFallbackScreen(onRetry: () -> Unit) {
 }
 
 @Composable
+private fun LoadingScreen() = Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    CircularProgressIndicator()
+}
+
+@Composable
 fun MainAppNavigation(
     repository: MotoLogRepository,
     preferencesRepository: PreferencesRepository,
@@ -228,18 +242,13 @@ fun MainAppNavigation(
     val scope = rememberCoroutineScope()
     val mediaVault = remember { LocalMediaVault(context) }
     val preferences by preferencesRepository.preferences.collectAsState()
-    val vehicles by repository.getAllVehicles().collectAsState(initial = null)
+    val vehicles by remember { repository.getAllVehicles() }.collectAsState(initial = null)
 
     val navController = rememberNavController()
 
     // Loading state while checking vehicles
     if (vehicles == null) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = androidx.compose.ui.Alignment.Center
-        ) {
-            CircularProgressIndicator()
-        }
+        LoadingScreen()
         return
     }
 
@@ -267,11 +276,22 @@ fun MainAppNavigation(
     var selectedVehicleId by rememberSaveable { mutableStateOf(0L) }
     val currentVehicle = vehicleList.find { it.id == selectedVehicleId } ?: vehicleList.first()
 
-    val fuelEntries by repository.getFuelEntries(currentVehicle.id).collectAsState(initial = emptyList())
-    val maintenanceTasks by repository.getMaintenanceTasks(currentVehicle.id).collectAsState(initial = emptyList())
-    val tcoExpenses by repository.getTcoExpenses(currentVehicle.id).collectAsState(initial = emptyList())
-    val tyreLogs by repository.getTyreLogs(currentVehicle.id).collectAsState(initial = emptyList())
-    val serviceLogs by repository.getServiceLogs(currentVehicle.id).collectAsState(initial = emptyList())
+    // Each query is remembered: a new one on every recomposition would read the whole history again.
+    val vehicleId = currentVehicle.id
+    val loadedFuelEntries by remember(vehicleId) { repository.getFuelEntries(vehicleId) }.collectAsState(initial = null)
+    val maintenanceTasks by remember(vehicleId) { repository.getMaintenanceTasks(vehicleId) }.collectAsState(initial = emptyList())
+    val tcoExpenses by remember(vehicleId) { repository.getTcoExpenses(vehicleId) }.collectAsState(initial = emptyList())
+    val tyreLogs by remember(vehicleId) { repository.getTyreLogs(vehicleId) }.collectAsState(initial = emptyList())
+    val serviceLogs by remember(vehicleId) { repository.getServiceLogs(vehicleId) }.collectAsState(initial = emptyList())
+    val documents by remember(vehicleId) { repository.getDocuments(vehicleId) }.collectAsState(initial = emptyList())
+
+    // Without this, the first frames would show an empty history, and a form reopened by Android would
+    // not find the fill-up it was editing.
+    val fuelEntries = loadedFuelEntries
+    if (fuelEntries == null) {
+        LoadingScreen()
+        return
+    }
 
     // Determine initial route based on preferences / launch override
     val initialRoute = remember {
@@ -351,7 +371,10 @@ fun MainAppNavigation(
         NavHost(
             navController = navController,
             startDestination = initialRoute,
-            modifier = Modifier.padding(innerPadding)
+            // Consumed, or the screens' own Scaffolds would leave room for the system bars a second time.
+            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
+            enterTransition = { fadeIn(tween(SCREEN_FADE_MS)) },
+            exitTransition = { fadeOut(tween(SCREEN_FADE_MS)) }
         ) {
             composable("dashboard") {
                 DashboardScreen(
@@ -376,7 +399,10 @@ fun MainAppNavigation(
                     vehicle = currentVehicle,
                     tasks = maintenanceTasks,
                     serviceLogs = serviceLogs,
+                    documents = documents,
                     preferences = preferences,
+                    onSaveDocument = { document -> scope.launch { repository.saveDocument(document) } },
+                    onDeleteDocument = { document -> scope.launch { repository.deleteDocument(document) } },
                     onRecordServiceDone = { task ->
                         scope.launch {
                             repository.recordServicePerformed(task.id, currentVehicle.currentOdometerKm)
@@ -400,10 +426,17 @@ fun MainAppNavigation(
             }
 
             composable("tco") {
+                val figures by remember {
+                    combine(
+                        repository.getAllVehicles(), repository.getAllFuelEntries(), repository.getAllTcoExpenses(),
+                        VehicleComparison::of
+                    ).flowOn(Dispatchers.Default)
+                }.collectAsState(initial = emptyList())
                 TcoExpenseScreen(
                     vehicle = currentVehicle,
                     expenses = tcoExpenses,
                     fuelEntries = fuelEntries,
+                    allVehicles = figures,
                     preferences = preferences,
                     onAddExpense = { exp -> scope.launch { repository.insertTcoExpense(exp) } },
                     onDeleteExpense = { exp -> scope.launch { repository.deleteTcoExpense(exp) } },
@@ -433,8 +466,8 @@ fun MainAppNavigation(
                 })
             ) { backStackEntry ->
                 val entryId = backStackEntry.arguments?.getString("entryId")?.toLongOrNull() ?: -1L
-                val existingEntry = fuelEntries.firstOrNull { it.id == entryId }
-                val baselineOdo = previousFillOdometer(fuelEntries, entryId)
+                val existingEntry = remember(fuelEntries, entryId) { fuelEntries.firstOrNull { it.id == entryId } }
+                val baselineOdo = remember(fuelEntries, entryId) { previousFillOdometer(fuelEntries, entryId) }
 
                 FuelEntryScreen(
                     vehicle = currentVehicle,
@@ -492,13 +525,15 @@ fun MainAppNavigation(
                         }
                     },
                     onCreateFullBackup = { outputStream ->
-                        repository.exportAllData().let { DataBackupRestoreManager.exportBackupJson(it, outputStream) }
+                        repository.exportAllData().let { DataBackupRestoreManager.exportBackupZip(it, outputStream) }
                     },
                     onPreviewRestore = { inputStream ->
-                        DataBackupRestoreManager.importBackupJson(inputStream)
+                        DataBackupRestoreManager.importBackup(inputStream)
                     },
-                    onRestoreBackup = { backup ->
-                        runCatching { repository.restoreAllData(backup) }.isSuccess
+                    onRestoreBackup = { backup, openFile ->
+                        restoreWithFiles(repository, mediaVault, backup, openFile).also {
+                            MotoLogAppWidgetProvider.sendUpdateBroadcast(context)
+                        }
                     },
                     onNavigateBack = { navController.popBackStack() }
                 )
@@ -633,6 +668,36 @@ private suspend fun deleteVehicleWithFiles(
 }
 
 /**
+ * Replaces all records with a backup and puts its photos and manuals in the vault.
+ * Nothing changes if any part of it fails. Leaving the screen does not interrupt it: stopping between
+ * the records and the clean-up could delete photos that the new records need.
+ */
+private suspend fun restoreWithFiles(
+    repository: MotoLogRepository,
+    mediaVault: LocalMediaVault,
+    backup: FullBackupData,
+    openFile: () -> InputStream?
+): Boolean = withContext(NonCancellable + Dispatchers.IO) {
+    var files = emptyMap<String, File>()
+    runCatching {
+        val replaced = repository.exportAllData().filePaths
+        files = (openFile() ?: error("Cannot open backup")).use {
+            DataBackupRestoreManager.extractBackupFiles(
+                it, backup.filePaths.map { path -> File(path).name }.toSet(), mediaVault.freeSpace, mediaVault::newRestoredFile
+            )
+        }
+        // Older backups hold no files, but on the same phone the photos may still be there.
+        val restored = backup.mapFilePaths { path ->
+            files[File(path).name]?.absolutePath ?: path.takeIf(mediaVault::holds)
+        }
+        repository.restoreAllData(restored)
+        if (files.isNotEmpty()) (replaced - restored.filePaths.toSet()).forEach(mediaVault::deleteFile)
+    }.onFailure {
+        files.values.forEach { file -> file.delete() }
+    }.isSuccess
+}
+
+/**
  * Odometer of the fill-up immediately preceding [entryId] (odometer order), used as the
  * trip baseline when editing a historical entry. Falls back to the entry's own recorded
  * baseline for the oldest fill-up. Returns -1.0 when unknown (new entry).
@@ -649,3 +714,4 @@ private fun previousFillOdometer(entries: List<FuelEntryEntity>, entryId: Long):
 private const val EXTRA_ACTION = "EXTRA_ACTION"
 private const val ACTION_RAPID_FUEL_ENTRY = "RAPID_FUEL_ENTRY"
 private const val ROUTE_FUEL_ENTRY = "fuel_entry"
+private const val SCREEN_FADE_MS = 220

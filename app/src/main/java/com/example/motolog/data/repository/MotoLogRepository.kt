@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.example.motolog.data.db.*
 import com.example.motolog.data.vault.FullBackupData
 import com.example.motolog.domain.fuel.CascadeRecalculator
+import com.example.motolog.domain.fuel.FuelCalculationEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -122,6 +123,20 @@ class MotoLogRepository(private val database: MotoLogDatabase) {
     suspend fun insertServiceLog(log: ServiceLogEntity): Long =
         database.serviceLogDao().insertLog(log)
 
+    // Documents with an expiry date
+    fun getDocuments(vehicleId: Long): Flow<List<VehicleDocumentEntity>> =
+        database.documentDao().getDocumentsForVehicle(vehicleId)
+
+    suspend fun saveDocument(document: VehicleDocumentEntity): Long =
+        database.documentDao().insertDocument(document)
+
+    suspend fun deleteDocument(document: VehicleDocumentEntity) =
+        database.documentDao().deleteDocument(document)
+
+    // Every vehicle at once, to compare them
+    fun getAllFuelEntries(): Flow<List<FuelEntryEntity>> = fuelEntryDao.getAllEntries()
+    fun getAllTcoExpenses(): Flow<List<TcoExpenseEntity>> = tcoDao.getAllExpenses()
+
     // Full backup / restore
     suspend fun exportAllData(): FullBackupData = withContext(Dispatchers.IO) {
         FullBackupData(
@@ -130,23 +145,28 @@ class MotoLogRepository(private val database: MotoLogDatabase) {
             maintenanceTasks = maintenanceDao.getAllTasksSync(),
             tcoExpenses = tcoDao.getAllExpensesSync(),
             tyreLogs = tyreLogDao.getAllLogsSync(),
-            serviceLogs = database.serviceLogDao().getAllLogsSync()
+            serviceLogs = database.serviceLogDao().getAllLogsSync(),
+            documents = database.documentDao().getAllDocumentsSync()
         )
     }
 
     /**
      * Wipes the database and reinstates the backup inside a single transaction.
      * Vehicle ids cascade-delete every child row, so deleting vehicles first is a full reset.
+     * Backups leave out each fill-up's economy, so it is worked out again.
      */
     suspend fun restoreAllData(data: FullBackupData) = withContext(Dispatchers.IO) {
         database.withTransaction {
             vehicleDao.deleteAllVehicles()
             vehicleDao.insertVehicles(data.vehicles)
             maintenanceDao.insertTasks(data.maintenanceTasks)
-            fuelEntryDao.insertEntries(data.fuelEntries)
+            fuelEntryDao.insertEntries(
+                data.fuelEntries.groupBy { it.vehicleId }.values.flatMap(FuelCalculationEngine::recalculateEntries)
+            )
             tcoDao.insertExpenses(data.tcoExpenses)
             tyreLogDao.insertLogs(data.tyreLogs)
             database.serviceLogDao().insertLogs(data.serviceLogs)
+            database.documentDao().insertDocuments(data.documents)
         }
     }
 

@@ -6,9 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -51,7 +50,7 @@ fun SettingsScreen(
     onDeleteVehicle: (VehicleEntity) -> Unit,
     onCreateFullBackup: suspend (java.io.OutputStream) -> Unit,
     onPreviewRestore: suspend (java.io.InputStream) -> FullBackupData?,
-    onRestoreBackup: suspend (FullBackupData) -> Boolean,
+    onRestoreBackup: suspend (FullBackupData, openFile: () -> java.io.InputStream?) -> Boolean,
     onNavigateBack: () -> Unit
 ) {
     val haptic = LocalHapticManager.current
@@ -59,7 +58,7 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val preferences by preferencesRepository.preferences.collectAsState()
 
-    var pendingRestore by remember { mutableStateOf<FullBackupData?>(null) }
+    var pendingRestore by remember { mutableStateOf<Pair<Uri, FullBackupData>?>(null) }
     var pendingDeleteVehicle by remember { mutableStateOf<VehicleEntity?>(null) }
 
     // Export PDF launcher via SAF create document
@@ -133,9 +132,9 @@ fun SettingsScreen(
         }
     }
 
-    // Full JSON backup via SAF
-    val backupJsonLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
+    // Full backup via SAF, with receipt photos and manuals
+    val backupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
     ) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
@@ -156,26 +155,28 @@ fun SettingsScreen(
         }
     }
 
-    // Restore from a JSON backup, with preview + explicit confirmation
-    val restoreJsonLauncher = rememberLauncherForActivityResult(
+    // Restore from a backup, with preview + explicit confirmation
+    val restoreLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
                 val preview = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { onPreviewRestore(it) }
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { onPreviewRestore(it) }
+                    }.getOrNull()
                 }
                 if (preview == null) {
                     Toast.makeText(context, R.string.toast_restore_invalid, Toast.LENGTH_LONG).show()
                 } else {
-                    pendingRestore = preview
+                    pendingRestore = uri to preview
                 }
             }
         }
     }
 
     if (pendingRestore != null) {
-        val backup = pendingRestore!!
+        val (backupUri, backup) = pendingRestore!!
         AlertDialog(
             onDismissRequest = { pendingRestore = null },
             title = { Text(stringResource(R.string.restore_confirm_title)) },
@@ -188,7 +189,8 @@ fun SettingsScreen(
                         backup.maintenanceTasks.size,
                         backup.tcoExpenses.size,
                         backup.tyreLogs.size,
-                        backup.serviceLogs.size
+                        backup.serviceLogs.size,
+                        backup.documents.size
                     )
                 )
             },
@@ -197,8 +199,8 @@ fun SettingsScreen(
                     onClick = {
                         pendingRestore = null
                         scope.launch {
-                            val ok = onRestoreBackup(backup)
-                            haptic.performSuccess()
+                            val ok = onRestoreBackup(backup) { context.contentResolver.openInputStream(backupUri) }
+                            if (ok) haptic.performSuccess()
                             Toast.makeText(
                                 context,
                                 if (ok) R.string.toast_restore_done else R.string.toast_restore_failed,
@@ -243,281 +245,296 @@ fun SettingsScreen(
             )
         }
     ) { innerPadding ->
-        Column(
+        // Lazy, so that opening the screen only builds the sections in view
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Vehicle Profiles
-            SettingsSection(stringResource(R.string.settings_section_vehicles)) {
-                vehicles.forEach { v ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onEditVehicle(v.id) }
-                            .padding(vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                "${v.year} ${v.make} ${v.model}",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = if (v.id == currentVehicle.id) FontWeight.Bold else FontWeight.Normal
-                            )
-                            Text(
-                                stringResource(R.string.vehicle_odo_line, v.currentOdometerKm.toInt()),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                haptic.performClick()
-                                onEditVehicle(v.id)
-                            },
-                            modifier = Modifier.size(48.dp)
+            item {
+                SettingsSection(stringResource(R.string.settings_section_vehicles)) {
+                    vehicles.forEach { v ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onEditVehicle(v.id) }
+                                .padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.vehicle_edit_cd))
-                        }
-                        IconButton(
-                            onClick = {
-                                haptic.performTick()
-                                pendingDeleteVehicle = v
-                            },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.DeleteOutline,
-                                contentDescription = stringResource(R.string.vehicle_delete_cd),
-                                tint = MaterialTheme.colorScheme.error
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "${v.year} ${v.make} ${v.model}",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (v.id == currentVehicle.id) FontWeight.Bold else FontWeight.Normal
+                                )
+                                Text(
+                                    stringResource(R.string.vehicle_odo_line, v.currentOdometerKm.toInt()),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    haptic.performClick()
+                                    onEditVehicle(v.id)
+                                },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.vehicle_edit_cd))
+                            }
+                            IconButton(
+                                onClick = {
+                                    haptic.performTick()
+                                    pendingDeleteVehicle = v
+                                },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.DeleteOutline,
+                                    contentDescription = stringResource(R.string.vehicle_delete_cd),
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
                         }
                     }
                 }
             }
 
             // Theme & Display
-            SettingsSection(stringResource(R.string.settings_section_theme)) {
-                SettingDropdown(
-                    title = stringResource(R.string.setting_theme_title),
-                    subtitle = stringResource(R.string.setting_theme_subtitle),
-                    currentValue = preferences.themeMode,
-                    options = listOf("AMOLED", "DARK", "LIGHT", "SYSTEM")
-                ) { selectedMode ->
-                    preferencesRepository.updatePreferences { current -> current.copy(themeMode = selectedMode) }
-                }
+            item {
+                SettingsSection(stringResource(R.string.settings_section_theme)) {
+                    SettingDropdown(
+                        title = stringResource(R.string.setting_theme_title),
+                        subtitle = stringResource(R.string.setting_theme_subtitle),
+                        currentValue = preferences.themeMode,
+                        options = listOf("AMOLED", "DARK", "LIGHT", "SYSTEM")
+                    ) { selectedMode ->
+                        preferencesRepository.updatePreferences { current -> current.copy(themeMode = selectedMode) }
+                    }
 
-                SettingToggle(
-                    title = stringResource(R.string.setting_dynamic_title),
-                    subtitle = stringResource(R.string.setting_dynamic_subtitle),
-                    checked = preferences.dynamicColor
-                ) { dynEnabled ->
-                    preferencesRepository.updatePreferences { current -> current.copy(dynamicColor = dynEnabled) }
+                    SettingToggle(
+                        title = stringResource(R.string.setting_dynamic_title),
+                        subtitle = stringResource(R.string.setting_dynamic_subtitle),
+                        checked = preferences.dynamicColor
+                    ) { dynEnabled ->
+                        preferencesRepository.updatePreferences { current -> current.copy(dynamicColor = dynEnabled) }
+                    }
                 }
             }
 
             // Controls & Ergonomics
-            SettingsSection(stringResource(R.string.settings_section_controls)) {
-                SettingToggle(
-                    title = stringResource(R.string.setting_haptics_title),
-                    subtitle = stringResource(R.string.setting_haptics_subtitle),
-                    checked = preferences.hapticsEnabled
-                ) { enabled ->
-                    preferencesRepository.updatePreferences { current -> current.copy(hapticsEnabled = enabled) }
-                    haptic.isHapticsEnabled = enabled
-                }
+            item {
+                SettingsSection(stringResource(R.string.settings_section_controls)) {
+                    SettingToggle(
+                        title = stringResource(R.string.setting_haptics_title),
+                        subtitle = stringResource(R.string.setting_haptics_subtitle),
+                        checked = preferences.hapticsEnabled
+                    ) { enabled ->
+                        preferencesRepository.updatePreferences { current -> current.copy(hapticsEnabled = enabled) }
+                        haptic.isHapticsEnabled = enabled
+                    }
 
-                SettingToggle(
-                    title = stringResource(R.string.setting_biometric_title),
-                    subtitle = stringResource(R.string.setting_biometric_subtitle),
-                    checked = preferences.biometricLockEnabled
-                ) { bioEnabled ->
-                    preferencesRepository.updatePreferences { current -> current.copy(biometricLockEnabled = bioEnabled) }
-                }
+                    SettingToggle(
+                        title = stringResource(R.string.setting_biometric_title),
+                        subtitle = stringResource(R.string.setting_biometric_subtitle),
+                        checked = preferences.biometricLockEnabled
+                    ) { bioEnabled ->
+                        preferencesRepository.updatePreferences { current -> current.copy(biometricLockEnabled = bioEnabled) }
+                    }
 
-                SettingDropdown(
-                    title = stringResource(R.string.setting_startup_title),
-                    subtitle = stringResource(R.string.setting_startup_subtitle),
-                    currentValue = preferences.launchScreenOverride,
-                    options = listOf("DEFAULT", "FUEL", "MAINTENANCE")
-                ) { screenOverride ->
-                    preferencesRepository.updatePreferences { current -> current.copy(launchScreenOverride = screenOverride) }
+                    SettingDropdown(
+                        title = stringResource(R.string.setting_startup_title),
+                        subtitle = stringResource(R.string.setting_startup_subtitle),
+                        currentValue = preferences.launchScreenOverride,
+                        options = listOf("DEFAULT", "FUEL", "MAINTENANCE")
+                    ) { screenOverride ->
+                        preferencesRepository.updatePreferences { current -> current.copy(launchScreenOverride = screenOverride) }
+                    }
                 }
             }
 
             // Units & Localization
-            SettingsSection(stringResource(R.string.settings_section_units)) {
-                SettingDropdown(
-                    title = stringResource(R.string.setting_distance_title),
-                    subtitle = stringResource(R.string.setting_distance_subtitle),
-                    currentValue = preferences.distanceUnit.displayName,
-                    options = DistanceUnit.entries.map { it.displayName }
-                ) { selected ->
-                    val unit = DistanceUnit.entries.first { it.displayName == selected }
-                    preferencesRepository.updatePreferences { current -> current.copy(distanceUnit = unit) }
-                }
+            item {
+                SettingsSection(stringResource(R.string.settings_section_units)) {
+                    SettingDropdown(
+                        title = stringResource(R.string.setting_distance_title),
+                        subtitle = stringResource(R.string.setting_distance_subtitle),
+                        currentValue = preferences.distanceUnit.displayName,
+                        options = DistanceUnit.entries.map { it.displayName }
+                    ) { selected ->
+                        val unit = DistanceUnit.entries.first { it.displayName == selected }
+                        preferencesRepository.updatePreferences { current -> current.copy(distanceUnit = unit) }
+                    }
 
-                SettingDropdown(
-                    title = stringResource(R.string.setting_volume_title),
-                    subtitle = stringResource(R.string.setting_volume_subtitle),
-                    currentValue = preferences.volumeUnit.displayName,
-                    options = VolumeUnit.entries.map { it.displayName }
-                ) { selected ->
-                    val unit = VolumeUnit.entries.first { it.displayName == selected }
-                    preferencesRepository.updatePreferences { current -> current.copy(volumeUnit = unit) }
-                }
+                    SettingDropdown(
+                        title = stringResource(R.string.setting_volume_title),
+                        subtitle = stringResource(R.string.setting_volume_subtitle),
+                        currentValue = preferences.volumeUnit.displayName,
+                        options = VolumeUnit.entries.map { it.displayName }
+                    ) { selected ->
+                        val unit = VolumeUnit.entries.first { it.displayName == selected }
+                        preferencesRepository.updatePreferences { current -> current.copy(volumeUnit = unit) }
+                    }
 
-                SettingDropdown(
-                    title = stringResource(R.string.setting_consumption_title),
-                    subtitle = stringResource(R.string.setting_consumption_subtitle),
-                    currentValue = preferences.consumptionUnit.symbol,
-                    options = ConsumptionUnit.entries.map { it.symbol }
-                ) { selected ->
-                    val unit = ConsumptionUnit.fromString(selected)
-                    preferencesRepository.updatePreferences { current -> current.copy(consumptionUnit = unit) }
-                }
+                    SettingDropdown(
+                        title = stringResource(R.string.setting_consumption_title),
+                        subtitle = stringResource(R.string.setting_consumption_subtitle),
+                        currentValue = preferences.consumptionUnit.symbol,
+                        options = ConsumptionUnit.entries.map { it.symbol }
+                    ) { selected ->
+                        val unit = ConsumptionUnit.fromString(selected)
+                        preferencesRepository.updatePreferences { current -> current.copy(consumptionUnit = unit) }
+                    }
 
-                SettingDropdown(
-                    title = stringResource(R.string.setting_pressure_title),
-                    subtitle = stringResource(R.string.setting_pressure_subtitle),
-                    currentValue = preferences.pressureUnit.symbol,
-                    options = PressureUnit.entries.map { it.symbol }
-                ) { selected ->
-                    val unit = PressureUnit.fromString(selected)
-                    preferencesRepository.updatePreferences { current -> current.copy(pressureUnit = unit) }
-                }
+                    SettingDropdown(
+                        title = stringResource(R.string.setting_pressure_title),
+                        subtitle = stringResource(R.string.setting_pressure_subtitle),
+                        currentValue = preferences.pressureUnit.symbol,
+                        options = PressureUnit.entries.map { it.symbol }
+                    ) { selected ->
+                        val unit = PressureUnit.fromString(selected)
+                        preferencesRepository.updatePreferences { current -> current.copy(pressureUnit = unit) }
+                    }
 
-                SettingDropdown(
-                    title = stringResource(R.string.setting_currency_title),
-                    subtitle = stringResource(R.string.setting_currency_subtitle),
-                    currentValue = preferences.currencySymbol,
-                    options = listOf("$", "€", "£", "₹", "¥", "A$", "C$")
-                ) { symbol ->
-                    preferencesRepository.updatePreferences { current -> current.copy(currencySymbol = symbol) }
-                }
+                    SettingDropdown(
+                        title = stringResource(R.string.setting_currency_title),
+                        subtitle = stringResource(R.string.setting_currency_subtitle),
+                        currentValue = preferences.currencySymbol,
+                        options = listOf(
+                            "$", "€", "£", "₹", "¥", "A$", "C$", "NZ$", "S$", "HK$", "R$", "Rs ", "৳", "RM ", "Rp ", "₱", "฿", "₫", "₩",
+                            "AED ", "SAR ", "CHF ", "kr ", "zł ", "Kč ", "₺", "₪", "₴", "₦", "KSh ", "R "
+                        )
+                    ) { symbol ->
+                        preferencesRepository.updatePreferences { current -> current.copy(currencySymbol = symbol) }
+                    }
 
-                SettingDropdown(
-                    title = stringResource(R.string.setting_date_title),
-                    subtitle = stringResource(R.string.setting_date_subtitle),
-                    currentValue = preferences.dateFormatPattern,
-                    options = listOf("dd-MM-yyyy", "yyyy-MM-dd", "MM/dd/yyyy")
-                ) { format ->
-                    preferencesRepository.updatePreferences { current -> current.copy(dateFormatPattern = format) }
+                    SettingDropdown(
+                        title = stringResource(R.string.setting_date_title),
+                        subtitle = stringResource(R.string.setting_date_subtitle),
+                        currentValue = preferences.dateFormatPattern,
+                        options = listOf("dd-MM-yyyy", "yyyy-MM-dd", "MM/dd/yyyy")
+                    ) { format ->
+                        preferencesRepository.updatePreferences { current -> current.copy(dateFormatPattern = format) }
+                    }
                 }
             }
 
             // Data Portability, PDF Ledger & Backup
-            SettingsSection(stringResource(R.string.settings_section_data)) {
-                // Offline Workshop Manual (stored in the internal vault)
-                val manualFile = currentVehicle.manualPdfPath?.let { path -> java.io.File(path) }
-                if (manualFile != null && manualFile.exists()) {
+            item {
+                SettingsSection(stringResource(R.string.settings_section_data)) {
+                    // Offline Workshop Manual (stored in the internal vault)
+                    val manualFile = currentVehicle.manualPdfPath?.let { path -> java.io.File(path) }
+                    if (manualFile != null && manualFile.exists()) {
+                        OutlinedButton(
+                            onClick = {
+                                haptic.performClick()
+                                try {
+                                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                                        context,
+                                        "${context.packageName}.fileprovider",
+                                        manualFile
+                                    )
+                                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                                        setDataAndType(uri, "application/pdf")
+                                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(intent)
+                                } catch (t: Throwable) {
+                                    Toast.makeText(context, R.string.toast_no_pdf_viewer, Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                        ) {
+                            Icon(Icons.Default.MenuBook, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.action_open_manual))
+                        }
+                    }
+
                     OutlinedButton(
                         onClick = {
                             haptic.performClick()
-                            try {
-                                val uri = androidx.core.content.FileProvider.getUriForFile(
-                                    context,
-                                    "${context.packageName}.fileprovider",
-                                    manualFile
-                                )
-                                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                                    setDataAndType(uri, "application/pdf")
-                                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                context.startActivity(intent)
-                            } catch (t: Throwable) {
-                                Toast.makeText(context, R.string.toast_no_pdf_viewer, Toast.LENGTH_SHORT).show()
-                            }
+                            exportPdfLauncher.launch("MotoLog_${currentVehicle.make}_${currentVehicle.model}_Ledger.pdf")
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
+                            .height(50.dp) // >= 48dp touch target
                     ) {
-                        Icon(Icons.Default.MenuBook, contentDescription = null)
+                        Icon(Icons.Default.PictureAsPdf, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.action_open_manual))
+                        Text(stringResource(R.string.action_export_pdf))
                     }
-                }
 
-                OutlinedButton(
-                    onClick = {
-                        haptic.performClick()
-                        exportPdfLauncher.launch("MotoLog_${currentVehicle.make}_${currentVehicle.model}_Ledger.pdf")
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp) // >= 48dp touch target
-                ) {
-                    Icon(Icons.Default.PictureAsPdf, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.action_export_pdf))
-                }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                haptic.performClick()
+                                exportCsvLauncher.launch("fuelio_export_${System.currentTimeMillis()}.csv")
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp)
+                        ) {
+                            Text(stringResource(R.string.action_export_csv))
+                        }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                        OutlinedButton(
+                            onClick = {
+                                haptic.performClick()
+                                importCsvLauncher.launch("text/*")
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp)
+                        ) {
+                            Text(stringResource(R.string.action_import_csv))
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            haptic.performClick()
+                            backupLauncher.launch("motolog_backup_${System.currentTimeMillis()}.zip")
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(Icons.Default.Backup, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.action_full_backup))
+                    }
+
                     OutlinedButton(
                         onClick = {
                             haptic.performClick()
-                            exportCsvLauncher.launch("fuelio_export_${System.currentTimeMillis()}.csv")
+                            // ZIP files, and the JSON files of older versions. Some file apps know neither type.
+                            restoreLauncher.launch(
+                                arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "application/json", "text/*")
+                            )
                         },
                         modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(10.dp)
                     ) {
-                        Text(stringResource(R.string.action_export_csv))
+                        Icon(Icons.Default.Restore, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.action_restore_backup))
                     }
-
-                    OutlinedButton(
-                        onClick = {
-                            haptic.performClick()
-                            importCsvLauncher.launch("text/*")
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                    ) {
-                        Text(stringResource(R.string.action_import_csv))
-                    }
-                }
-
-                Button(
-                    onClick = {
-                        haptic.performClick()
-                        backupJsonLauncher.launch("motolog_backup_${System.currentTimeMillis()}.json")
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(Icons.Default.Backup, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.action_full_backup))
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        haptic.performClick()
-                        restoreJsonLauncher.launch(arrayOf("application/json", "text/plain", "text/*"))
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(Icons.Default.Restore, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.action_restore_backup))
                 }
             }
-
-            Spacer(modifier = Modifier.height(32.dp))
         }
     }
 }

@@ -5,15 +5,21 @@ import com.example.motolog.data.db.MaintenanceTaskEntity
 import com.example.motolog.data.db.ServiceLogEntity
 import com.example.motolog.data.db.TcoExpenseEntity
 import com.example.motolog.data.db.TyrePressureLogEntity
+import com.example.motolog.data.db.VehicleDocumentEntity
 import com.example.motolog.data.db.VehicleEntity
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.PrintWriter
 import java.text.SimpleDateFormat
 import java.util.*
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 /**
  * Complete, restorable snapshot of the database.
@@ -24,8 +30,19 @@ data class FullBackupData(
     val maintenanceTasks: List<MaintenanceTaskEntity> = emptyList(),
     val tcoExpenses: List<TcoExpenseEntity> = emptyList(),
     val tyreLogs: List<TyrePressureLogEntity> = emptyList(),
-    val serviceLogs: List<ServiceLogEntity> = emptyList()
-)
+    val serviceLogs: List<ServiceLogEntity> = emptyList(),
+    val documents: List<VehicleDocumentEntity> = emptyList()
+) {
+    /** Every receipt photo and manual that the records point to. */
+    val filePaths: List<String>
+        get() = (fuelEntries.mapNotNull { it.receiptImagePath } + vehicles.mapNotNull { it.manualPdfPath }).distinct()
+
+    /** The same records with each file path replaced. */
+    fun mapFilePaths(transform: (String) -> String?): FullBackupData = copy(
+        fuelEntries = fuelEntries.map { it.copy(receiptImagePath = it.receiptImagePath?.let(transform)) },
+        vehicles = vehicles.map { it.copy(manualPdfPath = it.manualPdfPath?.let(transform)) }
+    )
+}
 
 object DataBackupRestoreManager {
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
@@ -177,6 +194,90 @@ object DataBackupRestoreManager {
     }
 
     /**
+     * Full backup as a ZIP file: the records from [exportBackupJson], then the receipt photos and manuals.
+     */
+    fun exportBackupZip(backup: FullBackupData, outputStream: OutputStream) {
+        // A photo that is already gone must not leave its name behind: restoring insists on every file named.
+        val present = backup.mapFilePaths { path -> path.takeIf { File(it).isFile } }
+        val zip = ZipOutputStream(outputStream)
+        zip.putNextEntry(ZipEntry(ZIP_RECORDS))
+        exportBackupJson(present, zip)
+        present.filePaths.map(::File).distinctBy { it.name }.forEach { file ->
+            zip.putNextEntry(ZipEntry(ZIP_FILES + file.name))
+            file.inputStream().use { it.copyTo(zip) }
+        }
+        zip.finish()
+    }
+
+    /**
+     * Reads the records of a full backup, whether a ZIP file or the plain JSON of older versions.
+     * Returns null when the stream is neither.
+     */
+    fun importBackup(inputStream: InputStream): FullBackupData? {
+        val input = inputStream.buffered()
+        if (!startsLikeZip(input)) return importBackupJson(input)
+        return try {
+            val zip = ZipInputStream(input)
+            var entry = zip.nextEntry
+            while (entry != null && entry.name != ZIP_RECORDS) entry = zip.nextEntry
+            if (entry != null) importBackupJson(zip) else null
+        } catch (e: IOException) { // damaged
+            null
+        }
+    }
+
+    /**
+     * Copies the files called [names] out of a ZIP backup into [newFile], which picks a place for each.
+     * Returns where each name went; empty for a plain JSON backup. Throws an [IOException], leaving nothing
+     * behind, if a file is missing or damaged or if together they exceed [maxBytes].
+     */
+    fun extractBackupFiles(
+        inputStream: InputStream,
+        names: Set<String>,
+        maxBytes: Long,
+        newFile: (String) -> File
+    ): Map<String, File> {
+        val input = inputStream.buffered()
+        if (!startsLikeZip(input)) return emptyMap()
+        val extracted = mutableMapOf<String, File>()
+        val zip = ZipInputStream(input)
+        val buffer = ByteArray(64 * 1024)
+        var left = maxBytes
+        try {
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                // A name with a slash is never among the names, so no entry can point outside the vault.
+                val name = entry.name.removePrefix(ZIP_FILES)
+                if (name == entry.name || name !in names || name in extracted) continue
+                val file = newFile(name)
+                extracted[name] = file
+                file.outputStream().use { out ->
+                    while (true) {
+                        val count = zip.read(buffer)
+                        if (count < 0) break
+                        left -= count
+                        // Counted as it is unpacked: the sizes a ZIP states can be false.
+                        if (left < 0) throw IOException("Backup larger than the free space")
+                        out.write(buffer, 0, count)
+                    }
+                }
+            }
+            if (extracted.size < names.size) throw IOException("Backup is incomplete")
+            return extracted
+        } catch (e: Exception) {
+            extracted.values.forEach { it.delete() }
+            throw e
+        }
+    }
+
+    private fun startsLikeZip(input: InputStream): Boolean {
+        input.mark(2)
+        val isZip = input.read() == 'P'.code && input.read() == 'K'.code
+        input.reset()
+        return isZip
+    }
+
+    /**
      * Versioned full backup of every table. Restorable via [importBackupJson].
      */
     fun exportBackupJson(backup: FullBackupData, outputStream: OutputStream) {
@@ -286,6 +387,19 @@ object DataBackupRestoreManager {
             }
         })
 
+        root.put("documents", JSONArray().apply {
+            backup.documents.forEach { d ->
+                put(JSONObject().apply {
+                    put("id", d.id)
+                    put("vehicleId", d.vehicleId)
+                    put("type", d.type)
+                    put("expiryEpochDay", d.expiryEpochDay)
+                    putOpt("number", d.number)
+                    put("remindedLevel", d.remindedLevel)
+                })
+            }
+        })
+
         val writer = PrintWriter(outputStream)
         writer.print(root.toString(2))
         writer.flush()
@@ -293,13 +407,13 @@ object DataBackupRestoreManager {
 
     /**
      * Parses a backup produced by [exportBackupJson]. Returns null when the stream
-     * is not a MotoLog backup or the format version is unknown.
+     * is not a MotoLog backup, holds no vehicle or comes from a newer version of the app.
      */
     fun importBackupJson(inputStream: InputStream): FullBackupData? {
         return try {
-            val content = inputStream.bufferedReader().use { it.readText() }
+            val content = readText(inputStream) ?: return null
             val root = JSONObject(content)
-            if (root.optString("format") != BACKUP_FORMAT) return null
+            if (root.optString("format") != BACKUP_FORMAT || root.optInt("version", 1) > BACKUP_VERSION) return null
 
             val vehicles = mutableListOf<VehicleEntity>()
             val fuelEntries = mutableListOf<FuelEntryEntity>()
@@ -307,6 +421,7 @@ object DataBackupRestoreManager {
             val tcoExpenses = mutableListOf<TcoExpenseEntity>()
             val tyreLogs = mutableListOf<TyrePressureLogEntity>()
             val serviceLogs = mutableListOf<ServiceLogEntity>()
+            val documents = mutableListOf<VehicleDocumentEntity>()
 
             root.optJSONArray("vehicles")?.let { arr ->
                 for (i in 0 until arr.length()) {
@@ -430,19 +545,56 @@ object DataBackupRestoreManager {
                 }
             }
 
+            root.optJSONArray("documents")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    documents.add(
+                        VehicleDocumentEntity(
+                            id = o.getLong("id"),
+                            vehicleId = o.getLong("vehicleId"),
+                            type = o.getString("type"),
+                            expiryEpochDay = o.getLong("expiryEpochDay"),
+                            number = o.optString("number").takeIf { it.isNotEmpty() },
+                            remindedLevel = o.getInt("remindedLevel")
+                        )
+                    )
+                }
+            }
+
+            if (vehicles.isEmpty()) return null
+
             FullBackupData(
                 vehicles = vehicles,
                 fuelEntries = fuelEntries,
                 maintenanceTasks = maintenanceTasks,
                 tcoExpenses = tcoExpenses,
                 tyreLogs = tyreLogs,
-                serviceLogs = serviceLogs
+                serviceLogs = serviceLogs,
+                documents = documents
             )
         } catch (e: Exception) {
+            null
+        } catch (e: OutOfMemoryError) { // within the limit, yet too much for this phone
             null
         }
     }
 
+    /** Null if it is far longer than any real backup. */
+    private fun readText(inputStream: InputStream): String? {
+        val reader = inputStream.reader()
+        val text = StringBuilder()
+        val buffer = CharArray(64 * 1024)
+        while (text.length <= MAX_RECORDS) {
+            val count = reader.read(buffer)
+            if (count < 0) return text.toString()
+            text.append(buffer, 0, count)
+        }
+        return null
+    }
+
+    private const val MAX_RECORDS = 32 shl 20 // characters, some 50,000 fill-ups
     private const val BACKUP_FORMAT = "motolog-backup"
-    private const val BACKUP_VERSION = 2
+    private const val BACKUP_VERSION = 3
+    private const val ZIP_RECORDS = "backup.json"
+    private const val ZIP_FILES = "files/"
 }

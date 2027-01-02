@@ -13,7 +13,7 @@ Two small Android apps for people who ride. No ads and no accounts. Install eith
 
 | | What it does | Size | Needs | |
 | --- | --- | --- | --- | --- |
-| **MotoLog** | Tracks fuel, servicing, tyres and running costs | 3.5 MB | Android 7+ | [**Download APK**](https://github.com/Pranav-P-S/Motolog/raw/main/releases/MotoLog-v2.0.0.apk) |
+| **MotoLog** | Tracks fuel, servicing, tyres and running costs | 3.6 MB | Android 7+ | [**Download APK**](https://github.com/Pranav-P-S/Motolog/raw/main/releases/MotoLog-v2.1.0.apk) |
 | **Speedometer** | Shows your GPS speed and records trips | 131 KB | Android 8+ | [**Download APK**](https://github.com/Pranav-P-S/Motolog/raw/main/releases/Speedometer-v1.2.0.apk) |
 
 ## Install
@@ -32,7 +32,7 @@ Version 2 installs as a separate app, so the old one won't update by itself:
 2. Install version 2, add any vehicle to get started, then open **Settings** and tap **Restore From Backup**.
 3. Check your records, then uninstall the old app.
 
-Receipt photos and saved manuals aren't part of the backup, so keep the old app if you still need them.
+Receipt photos and saved manuals aren't part of the old app's backup, so keep the old app if you still need them.
 
 ## MotoLog
 
@@ -45,11 +45,12 @@ Know what your bike drinks, what it needs next, and what each kilometre really c
 - ⛽ **Fuel:** log by odometer or trip distance. Partial and missed fills are handled, and past figures recalculate when you edit history.
 - 📈 **Efficiency:** trend chart, best and worst fills, fuel-grade comparison and warnings when consumption jumps.
 - 🔧 **Service:** reminders by distance and time, a service history, and a storage mode for winter.
-- 💰 **Cost:** fuel plus insurance, tax, tolls, parking and fines, as one true cost per kilometre.
+- 🔔 **Documents:** insurance, emissions test, registration and licence, with a reminder 30 days, 7 days and 1 day before each runs out.
+- 💰 **Cost:** fuel plus insurance, tax, tolls, parking and fines, as one true cost per kilometre. Charts by month and year, fuel prices over time, and your vehicles side by side.
 - 🛞 **Tyres:** pressure log in PSI or bar, checked against the factory figures.
 - 📷 **Receipt scan:** reads the numbers on your phone and lets you check them before saving. Needs Google Play services.
 - 📱 **Quick access:** a home screen widget and a Quick Settings tile.
-- 📦 **Your data:** Fuelio-compatible CSV import and export, a PDF service record, and full JSON backup.
+- 📦 **Your data:** Fuelio-compatible CSV import and export, a PDF service record, and a full backup in one file, photos and manuals included.
 
 ## Speedometer
 
@@ -79,7 +80,10 @@ Your records are stored on your phone. These features go online:
 
 MotoLog's app lock is a convenience, not encryption. It stays locked if your phone has no screen lock set up.
 
-Neither app is included in Android's own backup, so nothing is copied to your Google account. Before changing phones, save a **Full Backup** from MotoLog's settings. Speedometer trips can't be exported yet.
+Neither app is included in Android's own backup, so nothing is copied to your Google account. Before changing phones, save a backup from MotoLog and copy the file over:
+
+- **MotoLog:** **Settings → Full Backup**. On the new phone, add any vehicle to get started, then tap **Restore From Backup**. This replaces everything in the app. Units, currency and other settings aren't included.
+- **Speedometer:** trips can't be exported yet.
 
 ## Build it yourself
 

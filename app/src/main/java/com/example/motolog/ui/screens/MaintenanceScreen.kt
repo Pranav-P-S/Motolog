@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import com.example.motolog.R
 import com.example.motolog.data.db.MaintenanceTaskEntity
 import com.example.motolog.data.db.ServiceLogEntity
+import com.example.motolog.data.db.VehicleDocumentEntity
 import com.example.motolog.data.db.VehicleEntity
 import com.example.motolog.data.model.UrgencyStatus
 import com.example.motolog.data.repository.AppPreferences
@@ -46,7 +47,10 @@ fun MaintenanceScreen(
     vehicle: VehicleEntity,
     tasks: List<MaintenanceTaskEntity>,
     serviceLogs: List<ServiceLogEntity>,
+    documents: List<VehicleDocumentEntity>,
     preferences: AppPreferences,
+    onSaveDocument: (VehicleDocumentEntity) -> Unit,
+    onDeleteDocument: (VehicleDocumentEntity) -> Unit,
     onRecordServiceDone: (MaintenanceTaskEntity) -> Unit,
     onUpdateTask: (MaintenanceTaskEntity) -> Unit,
     onDeleteTask: (MaintenanceTaskEntity) -> Unit,
@@ -134,7 +138,7 @@ fun MaintenanceScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     Icons.Default.AcUnit,
                                     contentDescription = null,
@@ -155,6 +159,7 @@ fun MaintenanceScreen(
                                 }
                             }
 
+                            Spacer(modifier = Modifier.width(12.dp))
                             Switch(
                                 checked = vehicle.isStorageMode,
                                 onCheckedChange = {
@@ -197,6 +202,16 @@ fun MaintenanceScreen(
                 }
             }
 
+            item {
+                DocumentsCard(
+                    vehicleId = vehicle.id,
+                    documents = documents,
+                    preferences = preferences,
+                    onSave = onSaveDocument,
+                    onDelete = onDeleteDocument
+                )
+            }
+
             // Summary of Health
             item {
                 val overdueCount = evaluatedTasks.count { it.urgency == UrgencyStatus.OVERDUE }
@@ -214,7 +229,7 @@ fun MaintenanceScreen(
             }
 
             // Task List
-            items(evaluatedTasks, key = { it.task.id }) { taskStatus ->
+            items(evaluatedTasks, key = { it.task.id }, contentType = { "task" }) { taskStatus ->
                 MaintenanceTaskCard(
                     status = taskStatus,
                     preferences = preferences,
@@ -246,7 +261,7 @@ fun MaintenanceScreen(
                     )
                 }
 
-                items(serviceLogs.take(20), key = { it.id }) { log ->
+                items(serviceLogs.take(20), key = { "log ${it.id}" }, contentType = { "log" }) { log ->
                     ServiceHistoryCard(
                         log = log,
                         taskTitle = taskTitlesById[log.taskId],
@@ -366,7 +381,7 @@ fun MaintenanceTaskCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
                             .size(10.dp)

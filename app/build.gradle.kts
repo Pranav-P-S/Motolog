@@ -22,8 +22,8 @@ android {
         applicationId = "io.github.pranav_p_s.motolog"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "2.0.0"
+        versionCode = 4
+        versionName = "2.1.0"
     }
 
     if (keystorePropertiesFile.exists()) {
@@ -71,6 +71,11 @@ android {
     }
 }
 
+// Lists and lambdas count as unchanged while they are the same object, so untouched cards are skipped.
+composeCompiler {
+    enableStrongSkippingMode = true
+}
+
 dependencies {
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
@@ -114,6 +119,9 @@ dependencies {
 
   // WorkManager
   implementation(libs.androidx.work)
+
+  // Newer than what Compose brings: that one cannot apply src/main/baseline-prof.txt on Android 15 and later
+  implementation(libs.androidx.profileinstaller)
 
   // Navigation
   implementation(libs.androidx.navigation.compose)

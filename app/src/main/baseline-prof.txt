@@ -1,0 +1,11 @@
+# Code compiled when the app is installed, instead of after some days of use. Without it, the first
+# opening of each screen stutters. The libraries' own rules cover only part of what the screens use.
+HSPLcom/example/motolog/**->**(**)**
+Lcom/example/motolog/**;
+HPLandroidx/compose/**->**(**)**
+HPLandroidx/navigation/**->**(**)**
+HPLandroidx/lifecycle/**->**(**)**
+HPLandroidx/activity/**->**(**)**
+HPLandroidx/room/**->**(**)**
+HPLkotlin/**->**(**)**
+HPLkotlinx/coroutines/**->**(**)**

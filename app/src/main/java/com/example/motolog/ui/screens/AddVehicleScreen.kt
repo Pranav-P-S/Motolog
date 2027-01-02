@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -33,19 +34,19 @@ fun AddVehicleScreen(
 ) {
     val haptic = LocalHapticManager.current
 
-    var make by remember { mutableStateOf(existingVehicle?.make ?: "") }
-    var model by remember { mutableStateOf(existingVehicle?.model ?: "") }
-    var year by remember { mutableStateOf(existingVehicle?.year?.toString() ?: "2023") }
-    var tankCapacity by remember { mutableStateOf(existingVehicle?.tankCapacityLiters?.toString() ?: "14.0") }
-    var reserveVolume by remember { mutableStateOf(existingVehicle?.usableReserveVolumeLiters?.toString() ?: "2.7") }
-    var frontTyrePsi by remember { mutableStateOf(existingVehicle?.frontTyrePressurePsi?.toInt()?.toString() ?: "36") }
-    var rearTyrePsi by remember { mutableStateOf(existingVehicle?.rearTyrePressurePsi?.toInt()?.toString() ?: "42") }
-    var initialOdo by remember {
+    var make by rememberSaveable { mutableStateOf(existingVehicle?.make ?: "") }
+    var model by rememberSaveable { mutableStateOf(existingVehicle?.model ?: "") }
+    var year by rememberSaveable { mutableStateOf(existingVehicle?.year?.toString() ?: "2023") }
+    var tankCapacity by rememberSaveable { mutableStateOf(existingVehicle?.tankCapacityLiters?.toString() ?: "14.0") }
+    var reserveVolume by rememberSaveable { mutableStateOf(existingVehicle?.usableReserveVolumeLiters?.toString() ?: "2.7") }
+    var frontTyrePsi by rememberSaveable { mutableStateOf(existingVehicle?.frontTyrePressurePsi?.toInt()?.toString() ?: "36") }
+    var rearTyrePsi by rememberSaveable { mutableStateOf(existingVehicle?.rearTyrePressurePsi?.toInt()?.toString() ?: "42") }
+    var initialOdo by rememberSaveable {
         val odo = existingVehicle?.currentOdometerKm
         mutableStateOf(if (odo != null && odo > 0) odo.toInt().toString() else "0")
     }
-    var manualPdfUri by remember { mutableStateOf<Uri?>(null) }
-    var manualPdfName by remember { mutableStateOf<String?>(null) }
+    var manualPdfUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var manualPdfName by rememberSaveable { mutableStateOf<String?>(null) }
 
     val pdfPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()

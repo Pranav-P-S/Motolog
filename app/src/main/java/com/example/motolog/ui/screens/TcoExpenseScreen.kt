@@ -23,9 +23,12 @@ import com.example.motolog.data.db.VehicleEntity
 import com.example.motolog.data.model.DistanceUnit
 import com.example.motolog.data.model.ExpenseCategory
 import com.example.motolog.data.repository.AppPreferences
+import com.example.motolog.domain.dates.EpochDays
 import com.example.motolog.domain.tco.TcoCalculator
+import com.example.motolog.domain.tco.VehicleFigures
 import com.example.motolog.domain.units.UnitConverter
 import com.example.motolog.ui.components.ConfirmDeleteDialog
+import com.example.motolog.ui.components.DateField
 import com.example.motolog.ui.components.LocalHapticManager
 import com.example.motolog.ui.components.MotoTopBar
 import java.text.SimpleDateFormat
@@ -36,6 +39,7 @@ fun TcoExpenseScreen(
     vehicle: VehicleEntity,
     expenses: List<TcoExpenseEntity>,
     fuelEntries: List<FuelEntryEntity>,
+    allVehicles: List<VehicleFigures>,
     preferences: AppPreferences,
     onAddExpense: (TcoExpenseEntity) -> Unit,
     onDeleteExpense: (TcoExpenseEntity) -> Unit,
@@ -44,6 +48,8 @@ fun TcoExpenseScreen(
     val haptic = LocalHapticManager.current
     var showAddDialog by remember { mutableStateOf(false) }
     var pendingDeleteExpense by remember { mutableStateOf<TcoExpenseEntity?>(null) }
+
+    val newestFirst = remember(expenses) { expenses.sortedByDescending { it.timestamp } }
 
     // Cost per km is only meaningful over the distance actually logged in the ledger,
     // not the vehicle's lifetime odometer reading.
@@ -102,9 +108,9 @@ fun TcoExpenseScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(stringResource(R.string.tco_fuel_total))
+                            Text(stringResource(R.string.tco_fuel_total), modifier = Modifier.weight(1f))
                             Text(
-                                String.format(Locale.US, "%s%.2f", preferences.currencySymbol, tcoSummary.fuelTotalCost),
+                                String.format(Locale.US, "%s%,.2f", preferences.currencySymbol, tcoSummary.fuelTotalCost),
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -113,9 +119,9 @@ fun TcoExpenseScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(stringResource(R.string.tco_expenses_total))
+                            Text(stringResource(R.string.tco_expenses_total), modifier = Modifier.weight(1f))
                             Text(
-                                String.format(Locale.US, "%s%.2f", preferences.currencySymbol, tcoSummary.totalExpenseCost),
+                                String.format(Locale.US, "%s%,.2f", preferences.currencySymbol, tcoSummary.totalExpenseCost),
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -129,9 +135,9 @@ fun TcoExpenseScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(stringResource(R.string.tco_grand_total), fontWeight = FontWeight.ExtraBold)
+                            Text(stringResource(R.string.tco_grand_total), fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
                             Text(
-                                String.format(Locale.US, "%s%.2f", preferences.currencySymbol, tcoSummary.grandTotalCost),
+                                String.format(Locale.US, "%s%,.2f", preferences.currencySymbol, tcoSummary.grandTotalCost),
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -141,7 +147,7 @@ fun TcoExpenseScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(stringResource(R.string.tco_true_cost, preferences.distanceUnit.symbol))
+                            Text(stringResource(R.string.tco_true_cost, preferences.distanceUnit.symbol), modifier = Modifier.weight(1f))
                             Text(
                                 String.format(Locale.US, "%s%.2f", preferences.currencySymbol, trueCostPerDisplayUnit),
                                 fontWeight = FontWeight.Bold,
@@ -149,6 +155,16 @@ fun TcoExpenseScreen(
                             )
                         }
                     }
+                }
+            }
+
+            item {
+                CostHistoryCard(fuelEntries = fuelEntries, expenses = expenses, preferences = preferences)
+            }
+
+            if (allVehicles.size > 1) {
+                item {
+                    VehicleComparisonCard(figures = allVehicles, preferences = preferences)
                 }
             }
 
@@ -169,7 +185,7 @@ fun TcoExpenseScreen(
                     )
                 }
             } else {
-                items(expenses.sortedByDescending { it.timestamp }, key = { it.id }) { expense ->
+                items(newestFirst, key = { it.id }, contentType = { "expense" }) { expense ->
                     TcoExpenseCard(
                         expense = expense,
                         preferences = preferences,
@@ -215,7 +231,9 @@ fun TcoExpenseCard(
     preferences: AppPreferences,
     onDelete: () -> Unit
 ) {
-    val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()) }
+    val dateFormat = remember(preferences.dateFormatPattern) {
+        SimpleDateFormat(preferences.dateFormatPattern, Locale.getDefault())
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -229,7 +247,7 @@ fun TcoExpenseCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(expense.category, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(dateFormat.format(Date(expense.timestamp)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (!expense.notes.isNullOrBlank()) {
@@ -239,7 +257,7 @@ fun TcoExpenseCard(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = String.format(Locale.US, "%s%.2f", preferences.currencySymbol, expense.amount),
+                    text = String.format(Locale.US, "%s%,.2f", preferences.currencySymbol, expense.amount),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -264,6 +282,7 @@ fun AddExpenseDialog(
     var selectedCategory by remember { mutableStateOf(ExpenseCategory.INSURANCE.displayName) }
     var amountText by remember { mutableStateOf("") }
     var notesText by remember { mutableStateOf("") }
+    var timestamp by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var categoryExpanded by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -305,6 +324,13 @@ fun AddExpenseDialog(
                     }
                 }
 
+                DateField(
+                    label = stringResource(R.string.tco_field_date),
+                    epochDay = EpochDays.of(timestamp),
+                    dateFormatPattern = preferences.dateFormatPattern,
+                    onPick = { timestamp = EpochDays.withDay(timestamp, it) }
+                )
+
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { amountText = it },
@@ -326,11 +352,13 @@ fun AddExpenseDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val amt = amountText.toDoubleOrNull() ?: 0.0
-                    if (amt > 0.0) {
+                    // Many keyboards type a comma for the decimal point
+                    val amt = amountText.trim().replace(',', '.').toDoubleOrNull() ?: 0.0
+                    if (amt > 0.0 && amt.isFinite()) {
                         onSave(
                             TcoExpenseEntity(
                                 vehicleId = vehicleId,
+                                timestamp = timestamp,
                                 category = selectedCategory,
                                 amount = amt,
                                 notes = notesText.takeIf { it.isNotBlank() }

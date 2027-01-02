@@ -14,9 +14,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MaintenanceTaskEntity::class,
         TcoExpenseEntity::class,
         TyrePressureLogEntity::class,
-        ServiceLogEntity::class
+        ServiceLogEntity::class,
+        VehicleDocumentEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class MotoLogDatabase : RoomDatabase() {
@@ -26,6 +27,7 @@ abstract class MotoLogDatabase : RoomDatabase() {
     abstract fun tcoDao(): TcoDao
     abstract fun tyreLogDao(): TyreLogDao
     abstract fun serviceLogDao(): ServiceLogDao
+    abstract fun documentDao(): DocumentDao
 
     companion object {
         @Volatile
@@ -54,13 +56,32 @@ abstract class MotoLogDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v3 adds vehicle_documents, the papers with an expiry date.
+         */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `vehicle_documents` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`vehicleId` INTEGER NOT NULL, " +
+                        "`type` TEXT NOT NULL, " +
+                        "`expiryEpochDay` INTEGER NOT NULL, " +
+                        "`number` TEXT, " +
+                        "`remindedLevel` INTEGER NOT NULL, " +
+                        "FOREIGN KEY(`vehicleId`) REFERENCES `vehicles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_vehicle_documents_vehicleId` ON `vehicle_documents` (`vehicleId`)")
+            }
+        }
+
         fun getInstance(context: Context): MotoLogDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
                     MotoLogDatabase::class.java,
                     "motolog.db"
-                ).addMigrations(MIGRATION_1_2).build()
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
                 INSTANCE = instance
                 instance
             }

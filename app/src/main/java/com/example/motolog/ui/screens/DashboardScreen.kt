@@ -1,7 +1,6 @@
 package com.example.motolog.ui.screens
 
 import android.content.res.Configuration
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,9 +17,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -36,6 +38,7 @@ import com.example.motolog.data.model.FuelGrade
 import com.example.motolog.data.repository.AppPreferences
 import com.example.motolog.domain.fuel.FuelCalculationEngine
 import com.example.motolog.domain.fuel.FuelStatsSummary
+import com.example.motolog.domain.fuel.Trend
 import com.example.motolog.domain.units.UnitConverter
 import com.example.motolog.ui.components.ConfirmDeleteDialog
 import com.example.motolog.ui.components.LocalHapticManager
@@ -147,6 +150,7 @@ fun DashboardScreen(
                 ) {
                     TopMetricsCard(vehicle = vehicle, stats = stats, preferences = preferences)
                     EfficiencyTrendCard(entries = fuelEntries, preferences = preferences)
+                    FuelPriceCard(entries = fuelEntries, preferences = preferences)
                     OctaneAnalyticsCard(stats = stats, preferences = preferences)
                 }
 
@@ -187,6 +191,10 @@ fun DashboardScreen(
 
                 item {
                     EfficiencyTrendCard(entries = fuelEntries, preferences = preferences)
+                }
+
+                item {
+                    FuelPriceCard(entries = fuelEntries, preferences = preferences)
                 }
 
                 item {
@@ -234,7 +242,7 @@ fun DashboardScreen(
                         }
                     }
                 } else {
-                    items(sortedFeed, key = { it.id }) { entry ->
+                    items(sortedFeed, key = { it.id }, contentType = { "fill" }) { entry ->
                         FuelEntryCard(
                             entry = entry,
                             isAnomalous = stats.anomalousEntries.contains(entry.id),
@@ -249,6 +257,8 @@ fun DashboardScreen(
     }
 }
 
+/** Figures move to a second line where large text or a narrow screen leaves no room beside each other. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TopMetricsCard(
     vehicle: VehicleEntity,
@@ -270,10 +280,9 @@ fun TopMetricsCard(
         shape = RoundedCornerShape(16.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column {
                     Text(stringResource(R.string.dash_metric_odometer), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -300,14 +309,15 @@ fun TopMetricsCard(
             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
             Spacer(modifier = Modifier.height(12.dp))
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Column {
                     Text(stringResource(R.string.dash_metric_spent), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
-                        text = String.format(Locale.US, "%s%.2f", preferences.currencySymbol, stats.totalCost),
+                        text = String.format(Locale.US, "%s%,.2f", preferences.currencySymbol, stats.totalCost),
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -339,16 +349,13 @@ fun TopMetricsCard(
     }
 }
 
-/**
- * Lightweight sparkline of full-tank fuel economy across the logged history.
- * Drawn with Canvas so no charting dependency enters the APK.
- */
+/** Fuel economy of every full tank across the logged history. */
 @Composable
 fun EfficiencyTrendCard(
     entries: List<FuelEntryEntity>,
     preferences: AppPreferences
 ) {
-    val trend = remember(entries.idHash(), preferences.consumptionUnit) {
+    val trend = remember(entries, preferences.consumptionUnit) {
         entries.filter { it.fuelEconomyKmL > 0.0 }
             .sortedBy { it.timestamp }
             .map { UnitConverter.calculateEconomy(it.fuelEconomyKmL, preferences.consumptionUnit).first }
@@ -357,13 +364,61 @@ fun EfficiencyTrendCard(
 
     // L/100km reads inverted: lower values are better
     val inverted = preferences.consumptionUnit == ConsumptionUnit.L_PER_100KM
-    val minValue = trend.min()
-    val maxValue = trend.max()
-    val range = (maxValue - minValue).takeIf { it > 0.0 } ?: 1.0
-    val bestValue = if (inverted) minValue else maxValue
-    val worstValue = if (inverted) maxValue else minValue
-    val avgValue = trend.average()
-    val latestValue = trend.last()
+    val symbol = preferences.consumptionUnit.symbol
+    TrendCard(
+        title = stringResource(R.string.dash_trend_title),
+        latest = String.format(Locale.US, "%.1f %s", trend.last(), symbol),
+        values = trend,
+        worst = stringResource(R.string.dash_trend_worst, (if (inverted) trend.max() else trend.min()).toFloat(), symbol),
+        average = stringResource(R.string.dash_trend_avg, trend.average().toFloat()),
+        best = stringResource(R.string.dash_trend_best, (if (inverted) trend.min() else trend.max()).toFloat(), symbol)
+    )
+}
+
+/** What the grade bought last has cost at each fill-up. Other grades are left out: their prices differ anyway. */
+@Composable
+fun FuelPriceCard(
+    entries: List<FuelEntryEntity>,
+    preferences: AppPreferences
+) {
+    val priced = remember(entries) { entries.filter { it.pricePerLiter > 0.0 }.sortedBy { it.timestamp } }
+    val grade = priced.lastOrNull()?.fuelGrade ?: return
+    val prices = remember(priced, grade, preferences.volumeUnit) {
+        val litresPerUnit = UnitConverter.volumeToLiters(1.0, preferences.volumeUnit)
+        priced.filter { it.fuelGrade == grade }.map { it.pricePerLiter * litresPerUnit }
+    }
+    if (prices.size < 2) return
+
+    fun price(value: Double) = String.format(Locale.US, "%s%.2f", preferences.currencySymbol, value)
+    TrendCard(
+        title = stringResource(R.string.dash_price_title, FuelGrade.fromString(grade).displayName),
+        latest = "${price(prices.last())} / ${preferences.volumeUnit.symbol}",
+        values = prices,
+        worst = stringResource(R.string.dash_price_highest, price(prices.max())),
+        average = stringResource(R.string.dash_price_avg, price(prices.average())),
+        best = stringResource(R.string.dash_price_lowest, price(prices.min()))
+    )
+}
+
+private const val MAX_TREND_POINTS = 60
+
+/**
+ * Lightweight sparkline with its highest and lowest points marked. A long history is drawn as averages
+ * of neighbouring fill-ups, as hundreds of points would run together into a solid block.
+ * Drawn by hand so no charting dependency enters the APK.
+ */
+@Composable
+private fun TrendCard(
+    title: String,
+    latest: String,
+    values: List<Double>,
+    worst: String,
+    average: String,
+    best: String
+) {
+    val shown = remember(values) { Trend.condense(values, MAX_TREND_POINTS) }
+    val minValue = remember(values) { values.min() }
+    val maxValue = remember(values) { values.max() }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -377,12 +432,12 @@ fun EfficiencyTrendCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    stringResource(R.string.dash_trend_title),
+                    title,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = String.format(Locale.US, "%.1f %s", latestValue, preferences.consumptionUnit.symbol),
+                    text = latest,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = NeonGreen
@@ -394,71 +449,54 @@ fun EfficiencyTrendCard(
             val lineColor = NeonGreen
             val extremumColor = MaterialTheme.colorScheme.primary
 
-            Canvas(
+            // Built once per history and size, not on every redraw while the list scrolls
+            Spacer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(96.dp)
-            ) {
-                if (trend.isEmpty()) return@Canvas
-                val verticalMargin = 6.dp.toPx()
-                val usableHeight = size.height - verticalMargin * 2
-                val stepX = if (trend.size > 1) size.width / (trend.size - 1) else size.width
-
-                val points = trend.mapIndexed { index, value ->
-                    val x = index * stepX
-                    val y = verticalMargin + usableHeight * (1f - ((value - minValue) / range).toFloat())
-                    Offset(x, y)
-                }
-
-                val linePath = Path().apply {
-                    moveTo(points.first().x, points.first().y)
-                    points.drop(1).forEach { lineTo(it.x, it.y) }
-                }
-                drawPath(
-                    path = linePath,
-                    color = lineColor,
-                    style = Stroke(width = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                )
-
-                points.forEachIndexed { index, center ->
-                    val isExtremum = trend[index] == bestValue || trend[index] == worstValue
-                    drawCircle(
-                        color = if (isExtremum) extremumColor else lineColor,
-                        radius = if (isExtremum) 5.dp.toPx() else 3.dp.toPx(),
-                        center = center
-                    )
-                }
-            }
+                    .drawWithCache {
+                        val margin = 6.dp.toPx()
+                        val usableHeight = size.height - margin * 2
+                        val stepX = (size.width - margin * 2) / (shown.size - 1)
+                        val lowest = shown.min()
+                        val range = shown.max() - lowest
+                        val points = shown.mapIndexed { index, value ->
+                            // A price that never changed is a line through the middle
+                            val share = if (range > 0.0) ((value - lowest) / range).toFloat() else 0.5f
+                            Offset(margin + index * stepX, margin + usableHeight * (1f - share))
+                        }
+                        val line = Path().apply {
+                            moveTo(points.first().x, points.first().y)
+                            points.drop(1).forEach { lineTo(it.x, it.y) }
+                        }
+                        val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        onDrawBehind {
+                            drawPath(path = line, color = lineColor, style = stroke)
+                            if (shown !== values) return@onDrawBehind // averages are no fill-ups to mark
+                            points.forEachIndexed { index, center ->
+                                val isExtremum = range > 0.0 && (values[index] == minValue || values[index] == maxValue)
+                                drawCircle(
+                                    color = if (isExtremum) extremumColor else lineColor,
+                                    radius = if (isExtremum) 5.dp.toPx() else 3.dp.toPx(),
+                                    center = center
+                                )
+                            }
+                        }
+                    }
+            )
 
             Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = stringResource(R.string.dash_trend_worst, worstValue.toFloat(), preferences.consumptionUnit.symbol),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = UrgencyRed
-                )
-                Text(
-                    text = stringResource(R.string.dash_trend_avg, avgValue.toFloat()),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = stringResource(R.string.dash_trend_best, bestValue.toFloat(), preferences.consumptionUnit.symbol),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = NeonGreen
-                )
+                Text(text = worst, style = MaterialTheme.typography.labelSmall, color = UrgencyRed)
+                Text(text = average, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(text = best, style = MaterialTheme.typography.labelSmall, color = NeonGreen)
             }
         }
     }
 }
-
-/**
- * Stable key over entry ids so the sparkline only recomputes when the ledger changes.
- */
-private fun List<FuelEntryEntity>.idHash(): Long = fold(0L) { acc, e -> acc * 31 + e.id }
 
 @Composable
 fun OctaneAnalyticsCard(
@@ -673,7 +711,7 @@ fun FuelEntriesList(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        items(sortedEntries, key = { it.id }) { entry ->
+        items(sortedEntries, key = { it.id }, contentType = { "fill" }) { entry ->
             FuelEntryCard(
                 entry = entry,
                 isAnomalous = anomalousIds.contains(entry.id),

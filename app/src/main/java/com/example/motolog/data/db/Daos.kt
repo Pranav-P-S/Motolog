@@ -53,6 +53,9 @@ interface FuelEntryDao {
     suspend fun getFuelEntriesForVehicleSync(vehicleId: Long): List<FuelEntryEntity>
 
     @Query("SELECT * FROM fuel_entries ORDER BY timestamp ASC, odometerKm ASC")
+    fun getAllEntries(): Flow<List<FuelEntryEntity>>
+
+    @Query("SELECT * FROM fuel_entries ORDER BY timestamp ASC, odometerKm ASC")
     suspend fun getAllEntriesSync(): List<FuelEntryEntity>
 
     @Query("SELECT * FROM fuel_entries WHERE id = :id LIMIT 1")
@@ -113,6 +116,9 @@ interface TcoDao {
     suspend fun getExpensesForVehicleSync(vehicleId: Long): List<TcoExpenseEntity>
 
     @Query("SELECT * FROM tco_expenses")
+    fun getAllExpenses(): Flow<List<TcoExpenseEntity>>
+
+    @Query("SELECT * FROM tco_expenses")
     suspend fun getAllExpensesSync(): List<TcoExpenseEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -144,6 +150,27 @@ interface TyreLogDao {
 
     @Delete
     suspend fun deleteLog(log: TyrePressureLogEntity)
+}
+
+@Dao
+interface DocumentDao {
+    @Query("SELECT * FROM vehicle_documents WHERE vehicleId = :vehicleId ORDER BY expiryEpochDay ASC")
+    fun getDocumentsForVehicle(vehicleId: Long): Flow<List<VehicleDocumentEntity>>
+
+    @Query("SELECT * FROM vehicle_documents")
+    suspend fun getAllDocumentsSync(): List<VehicleDocumentEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDocument(document: VehicleDocumentEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDocuments(documents: List<VehicleDocumentEntity>)
+
+    @Query("UPDATE vehicle_documents SET remindedLevel = :level WHERE id = :id")
+    suspend fun setRemindedLevel(id: Long, level: Int)
+
+    @Delete
+    suspend fun deleteDocument(document: VehicleDocumentEntity)
 }
 
 @Dao

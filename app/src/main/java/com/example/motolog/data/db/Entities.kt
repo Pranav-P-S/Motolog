@@ -150,3 +150,29 @@ data class ServiceLogEntity(
     val cost: Double = 0.0,
     val notes: String? = null
 )
+
+/**
+ * A paper that runs out, such as insurance. Dates are whole days since 1970-01-01,
+ * so a change of time zone never moves an expiry.
+ */
+@Entity(
+    tableName = "vehicle_documents",
+    foreignKeys = [
+        ForeignKey(
+            entity = VehicleEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["vehicleId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("vehicleId")]
+)
+data class VehicleDocumentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val vehicleId: Long,
+    val type: String,
+    val expiryEpochDay: Long,
+    val number: String? = null,
+    /** The last reminder shown for this expiry date, as a [com.example.motolog.domain.documents.ReminderStage] level. */
+    val remindedLevel: Int = 0
+)

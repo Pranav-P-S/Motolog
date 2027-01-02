@@ -93,6 +93,25 @@ class LocalMediaVault(private val context: Context) {
         }
     }
 
+    /**
+     * A free place for a file from a backup. Never the name of an existing file, so that the
+     * current records keep theirs until the restore has succeeded.
+     */
+    fun newRestoredFile(name: String): File {
+        val dir = if (name.startsWith("manual_")) manualsDir else receiptsDir
+        return File(dir, "${name.substringBeforeLast('.').substringBefore("_restored")}_restored${UUID.randomUUID().toString().take(8)}.${name.substringAfterLast('.')}")
+    }
+
+    /** Bytes that restored files may take, leaving some for the phone itself. */
+    val freeSpace: Long
+        get() = (context.filesDir.usableSpace - MIN_FREE_SPACE).coerceAtLeast(0)
+
+    /** Whether a path from a backup is a file of this vault. Anything else could be a file that must not be touched. */
+    fun holds(path: String): Boolean {
+        val file = File(path).canonicalFile
+        return file.isFile && (file.parentFile == receiptsDir.canonicalFile || file.parentFile == manualsDir.canonicalFile)
+    }
+
     fun getReceiptBitmap(path: String): Bitmap? {
         val file = File(path)
         return if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
@@ -107,5 +126,9 @@ class LocalMediaVault(private val context: Context) {
         if (file.exists()) {
             file.delete()
         }
+    }
+
+    private companion object {
+        const val MIN_FREE_SPACE = 100L shl 20
     }
 }

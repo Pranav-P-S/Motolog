@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -25,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.motolog.R
+import com.example.motolog.domain.dates.EpochDays
 import com.example.motolog.data.db.FuelEntryEntity
 import com.example.motolog.data.db.VehicleEntity
 import com.example.motolog.data.model.FuelGrade
@@ -41,9 +43,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -94,11 +93,13 @@ fun FuelEntryScreen(
     var isFullTank by rememberSaveable { mutableStateOf(existingEntry?.isFullTank ?: true) }
     var isMissedFillUp by rememberSaveable { mutableStateOf(existingEntry?.isMissedFillUp ?: false) }
     var selectedFuelGrade by rememberSaveable { mutableStateOf(existingEntry?.fuelGrade ?: "RON_95") }
-    var stationName by remember { mutableStateOf(existingEntry?.stationName ?: "") }
-    var latitude by remember { mutableStateOf(existingEntry?.latitude) }
-    var longitude by remember { mutableStateOf(existingEntry?.longitude) }
-    var receiptImagePath by remember { mutableStateOf(existingEntry?.receiptImagePath) }
-    var notes by remember { mutableStateOf(existingEntry?.notes ?: "") }
+    // Saved too: after Android closes the app in the background, such as while the camera is open, the form
+    // comes back before the records have loaded, and saving it would otherwise erase these.
+    var stationName by rememberSaveable { mutableStateOf(existingEntry?.stationName ?: "") }
+    var latitude by rememberSaveable { mutableStateOf(existingEntry?.latitude) }
+    var longitude by rememberSaveable { mutableStateOf(existingEntry?.longitude) }
+    var receiptImagePath by rememberSaveable { mutableStateOf(existingEntry?.receiptImagePath) }
+    var notes by rememberSaveable { mutableStateOf(existingEntry?.notes ?: "") }
 
     var isLocating by remember { mutableStateOf(false) }
     var fuelGradeExpanded by remember { mutableStateOf(false) }
@@ -114,7 +115,7 @@ fun FuelEntryScreen(
 
     // Receipt capture + on-device scan. Recognized values are only applied after the
     // rider confirms them on the review dialog.
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingCameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var scannedResult by remember { mutableStateOf<OcrScanResult?>(null) }
     var isScanning by remember { mutableStateOf(false) }
 
@@ -161,6 +162,8 @@ fun FuelEntryScreen(
                 pendingCameraUri = uri
                 takePictureLauncher.launch(uri)
             }
+        } else {
+            Toast.makeText(context, R.string.toast_camera_denied, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -181,6 +184,8 @@ fun FuelEntryScreen(
                     haptic.performSuccess()
                 }
             }
+        } else {
+            Toast.makeText(context, R.string.toast_location_denied, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -400,7 +405,7 @@ fun FuelEntryScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text(stringResource(R.string.fuel_full_tank), style = MaterialTheme.typography.bodyLarge)
                             Text(
                                 stringResource(R.string.fuel_full_tank_hint),
@@ -426,7 +431,7 @@ fun FuelEntryScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text(stringResource(R.string.fuel_missed), style = MaterialTheme.typography.bodyLarge)
                             Text(
                                 stringResource(R.string.fuel_missed_hint),
@@ -648,18 +653,14 @@ fun FuelEntryScreen(
     }
 
     if (showDatePicker) {
-        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = logTimestamp)
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = EpochDays.toUtcMillis(EpochDays.of(logTimestamp)))
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(
                     onClick = {
                         datePickerState.selectedDateMillis?.let { millis ->
-                            // DatePicker works in UTC; keep the original time-of-day
-                            val pickedDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
-                            val current = Instant.ofEpochMilli(logTimestamp).atZone(ZoneId.systemDefault())
-                            logTimestamp = pickedDate.atTime(current.toLocalTime())
-                                .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                            logTimestamp = EpochDays.withDay(logTimestamp, EpochDays.fromUtcMillis(millis))
                         }
                         showDatePicker = false
                     },

@@ -13,10 +13,10 @@
     <string name="action_apply">Apply</string>
     <string name="action_ignore">Ignore</string>
     <string name="action_open_manual">Open Workshop Manual (Offline)</string>
-    <string name="action_export_pdf">Export Formatted PDF Service Ledger</string>
+    <string name="action_export_pdf">Export PDF Service Record</string>
     <string name="action_export_csv">Export CSV</string>
     <string name="action_import_csv">Import CSV</string>
-    <string name="action_full_backup">Full Backup (JSON)</string>
+    <string name="action_full_backup">Full Backup (with Photos)</string>
     <string name="action_restore_backup">Restore From Backup</string>
 
     <!-- App lock -->
@@ -51,6 +51,10 @@
     <string name="dash_trend_worst">Worst %1$.1f %2$s</string>
     <string name="dash_trend_avg">Avg %1$.1f</string>
     <string name="dash_trend_best">Best %1$.1f %2$s</string>
+    <string name="dash_price_title">FUEL PRICE: %1$s</string>
+    <string name="dash_price_highest">Highest %1$s</string>
+    <string name="dash_price_avg">Avg %1$s</string>
+    <string name="dash_price_lowest">Lowest %1$s</string>
     <string name="dash_octane_title">OCTANE &amp; FUEL GRADE EFFICIENCY</string>
     <string name="dash_octane_fills">\u0020(%1$d fills)</string>
     <string name="dash_delete_title">Delete Fuel Log?</string>
@@ -132,8 +136,43 @@
     <string name="maint_field_part_number">Part Number (e.g. KN-204)</string>
     <string name="maint_field_notes">Technician Notes</string>
 
+    <!-- Documents -->
+    <string name="docs_title">Documents</string>
+    <string name="docs_add_cd">Add Document</string>
+    <string name="docs_empty_hint">Add insurance, emissions test, registration or licence to be reminded 30 days, 7 days and 1 day before it expires.</string>
+    <plurals name="docs_valid_until">
+        <item quantity="one">Valid until %1$s (%2$,d day left)</item>
+        <item quantity="other">Valid until %1$s (%2$,d days left)</item>
+    </plurals>
+    <plurals name="docs_expires_in">
+        <item quantity="one">Expires in %1$d day, on %2$s</item>
+        <item quantity="other">Expires in %1$d days, on %2$s</item>
+    </plurals>
+    <string name="docs_expires_today">Expires today, %1$s</string>
+    <string name="docs_expired_on">Expired on %1$s</string>
+    <string name="docs_delete_cd">Delete document</string>
+    <string name="docs_delete_title">Delete Document?</string>
+    <string name="docs_delete_message">%1$s and its reminders will be removed.</string>
+    <string name="docs_dialog_add">Add Document</string>
+    <string name="docs_dialog_edit">Edit Document</string>
+    <string name="docs_field_type">Document</string>
+    <string name="docs_field_expiry">Valid Until</string>
+    <string name="docs_field_number">Number or Note (Optional)</string>
+
+    <!-- Cost history and comparison -->
+    <string name="cost_history_title">COST HISTORY</string>
+    <string name="cost_monthly">Monthly</string>
+    <string name="cost_yearly">Yearly</string>
+    <string name="cost_legend_fuel">Fuel %1$s</string>
+    <string name="cost_legend_other">Other %1$s</string>
+    <string name="cost_average_month">Average of earlier months: %1$s</string>
+    <string name="cost_average_year">Average of earlier years: %1$s</string>
+    <string name="cost_history_empty">Nothing was logged in this period.</string>
+    <string name="compare_title">YOUR VEHICLES COMPARED</string>
+    <string name="compare_hint">Logged distance, average efficiency and true cost over everything recorded.</string>
+
     <!-- TCO -->
-    <string name="tco_title">Total Cost of Ownership (TCO)</string>
+    <string name="tco_title">Total Cost of Ownership</string>
     <string name="tco_add_cd">Add Expense</string>
     <string name="tco_breakdown_title">OWNERSHIP COST BREAKDOWN</string>
     <string name="tco_fuel_total">Fuel Total:</string>
@@ -146,6 +185,7 @@
     <string name="tco_delete_message">This %1$s expense will be permanently removed from the TCO summary.</string>
     <string name="tco_dialog_title">Log Ownership Expense</string>
     <string name="tco_field_category">Expense Category</string>
+    <string name="tco_field_date">Date</string>
     <string name="tco_field_amount">Amount (%1$s)</string>
     <string name="tco_field_notes">Notes (e.g. Policy #, Toll pass)</string>
 
@@ -236,11 +276,13 @@
     <string name="toast_restore_invalid">That file is not a MotoLog backup</string>
     <string name="toast_restore_done">Backup restored</string>
     <string name="toast_restore_failed">Restore failed — the file could not be applied</string>
+    <string name="toast_camera_denied">Allow the camera in Android\'s settings to attach a receipt photo.</string>
+    <string name="toast_location_denied">Allow location in Android\'s settings to tag the station.</string>
     <string name="toast_no_pdf_viewer">No PDF viewer app installed</string>
 
     <!-- Restore confirmation -->
     <string name="restore_confirm_title">Restore Backup?</string>
-    <string name="restore_confirm_message">This replaces ALL current data with the backup:\n\n%1$d vehicles\n%2$d fuel entries\n%3$d service tasks\n%4$d expenses\n%5$d tyre logs\n%6$d service history entries</string>
+    <string name="restore_confirm_message">This replaces ALL current data with the backup:\n\n%1$d vehicles\n%2$d fuel entries\n%3$d service tasks\n%4$d expenses\n%5$d tyre logs\n%6$d service history entries\n%7$d documents</string>
     <string name="restore_confirm_action">Replace Everything</string>
 
     <!-- Widget -->

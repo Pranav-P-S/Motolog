@@ -26,7 +26,6 @@ class SingleShotLocationHelper(private val context: Context) {
      * Executes a strict single-shot high accuracy location fetch.
      * Zero background polling, zero passive battery drain.
      */
-    @SuppressLint("MissingPermission")
     suspend fun fetchSingleShotLocation(): LocationTagResult? = withContext(Dispatchers.IO) {
         // A wedged Play Services task never completes otherwise: cap the
         // whole lookup at 15s so the UI spinner can always recover.
@@ -37,6 +36,7 @@ class SingleShotLocationHelper(private val context: Context) {
         }
     }
 
+    @SuppressLint("MissingPermission") // refused permission throws, which both lookups catch
     private suspend fun fetchSingleShotLocationInternal(): LocationTagResult? = withContext(Dispatchers.IO) {
         try {
             var resolvedLocation = try {

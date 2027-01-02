@@ -76,6 +76,22 @@ enum class ExpenseCategory(val displayName: String) {
     }
 }
 
+/** Papers worth a reminder. Stored by name. */
+enum class DocumentType(val displayName: String) {
+    INSURANCE("Insurance"),
+    EMISSIONS("PUC / Emissions Test"),
+    REGISTRATION("Registration"),
+    ROAD_TAX("Road Tax"),
+    LICENCE("Driving Licence"),
+    WARRANTY("Warranty"),
+    OTHER("Other Document");
+
+    companion object {
+        fun fromString(value: String): DocumentType =
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: OTHER
+    }
+}
+
 enum class UrgencyStatus {
     HEALTHY,      // Operational life well within limit
     NEAR_SERVICE, // Nearing service threshold (<= 100km or <= 14 days)
