@@ -14,7 +14,7 @@ Two small Android apps for people who ride. No ads and no accounts. Install eith
 | | What it does | Size | Needs | |
 | --- | --- | --- | --- | --- |
 | **MotoLog** | Tracks fuel, servicing, tyres and running costs | 3.5 MB | Android 7+ | [**Download APK**](https://github.com/Pranav-P-S/Motolog/raw/main/releases/MotoLog-v2.0.0.apk) |
-| **Speedometer** | Shows your GPS speed and records trips | 106 KB | Android 8+ | [**Download APK**](https://github.com/Pranav-P-S/Motolog/raw/main/releases/Speedometer-v1.1.0.apk) |
+| **Speedometer** | Shows your GPS speed and records trips | 131 KB | Android 8+ | [**Download APK**](https://github.com/Pranav-P-S/Motolog/raw/main/releases/Speedometer-v1.2.0.apk) |
 
 ## Install
 
@@ -64,6 +64,8 @@ A clean GPS speedometer that keeps recording with the screen off.
 - 🛣️ **Trips:** distance, time, average and top speed, with the route on a map.
 - 🔔 **Speed alert:** a sound and a mark on the dial.
 - 🪞 **Mirror mode:** reflects the right way round in your windscreen at night.
+- 📐 **Any phone angle:** acceleration, braking and cornering are measured however the phone sits.
+- 🧪 **Experimental, off by default:** keep a trip going through tunnels, and read engine RPM from sound. Tested on a computer so far, not on the road.
 - 🪶 **Light:** no third-party libraries. It used about 17 MB of memory on the gauge and 24 MB on the map on an Android 16 emulator.
 
 More in the [Speedometer README](speedometer/README.md).
@@ -73,7 +75,7 @@ More in the [Speedometer README](speedometer/README.md).
 Your records are stored on your phone. These features go online:
 
 - **MotoLog:** looking up a station's name sends that spot's coordinates to Google. Receipt scanning uses Google's ML Kit: the photo is read on your phone, but Google may collect usage data.
-- **Speedometer:** map images come from OpenStreetMap, whose servers can see which area you're viewing.
+- **Speedometer:** map images come from OpenStreetMap, whose servers can see which area you're viewing. Searching for a destination sends your search text and position to outside services. The engine sound option uses the microphone, and no audio is saved or sent.
 
 MotoLog's app lock is a convenience, not encryption. It stays locked if your phone has no screen lock set up.
 

@@ -172,8 +172,9 @@ class Tracker(private val app: Application) : LocationListener {
             gps.requestLocationUpdates(GPS_PROVIDER, 1000L, 0f, this, Looper.getMainLooper())
             gps.registerGnssStatusCallback(satelliteCallback, main)
         } else {
-            gps.removeUpdates(this)
+            // In this order: Android can deadlock when the status callback goes while GPS is shutting down.
             gps.unregisterGnssStatusCallback(satelliteCallback)
+            gps.removeUpdates(this)
             satelliteCallback.onStopped()
             fixAt = -FIX_TIMEOUT
         }

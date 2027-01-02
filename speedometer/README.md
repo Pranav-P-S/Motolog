@@ -8,7 +8,7 @@ Ad-free GPS speedometer and trip recorder for Android 8 and later. A separate ap
 
 ## Install
 
-1. On your phone, download [`Speedometer-v1.1.0.apk`](https://github.com/Pranav-P-S/Motolog/raw/main/releases/Speedometer-v1.1.0.apk) (one file for every phone) and open it.
+1. On your phone, download [`Speedometer-v1.2.0.apk`](https://github.com/Pranav-P-S/Motolog/raw/main/releases/Speedometer-v1.2.0.apk) (one file for every phone) and open it.
 2. If Android asks, allow your browser or file manager to install unknown apps.
 3. Open Speedometer and allow **precise** location. Without it there is no speed to show.
 
@@ -17,7 +17,7 @@ Play Protect may warn that it does not know the developer, as it does for apps f
 To check that the file is genuine, compare its signing certificate:
 
 ```bash
-apksigner verify --print-certs Speedometer-v1.1.0.apk
+apksigner verify --print-certs Speedometer-v1.2.0.apk
 # SHA-256: 9feb22776bc7bb07ac2249e5821c3cc491752d54c2ece9f20fedba4ff91c71ca
 ```
 
@@ -34,7 +34,7 @@ apksigner verify --print-certs Speedometer-v1.1.0.apk
 
 ### Experimental
 
-These are in the source code but not yet in the v1.1.0 download, so build the app to try them. They stay off until you turn them on under menu → **Experimental features**.
+Off until you turn them on under menu → **Experimental features**.
 
 **Keep going without GPS.** In tunnels and car parks, speed, distance and position are estimated from the motion sensors, for up to 3 minutes on a mount or 1 minute in a pocket. Estimates are labelled on screen. When GPS returns, the estimated path is bent to meet it, or dropped for a straight line if it was far off. Top speed and speed alerts use GPS alone.
 
@@ -50,7 +50,7 @@ How well they work so far, all measured on a computer, **not yet on the road**:
 | --- | --- |
 | Simulated 780 m tunnel with a bend and braking, 12 random phone angles | Estimated end point 0 to 17 % of the distance off |
 | Steady engine speeds, 8 engines the code was not tuned on, quiet | Shown 98.6 % of the time; all of those within 5 % |
-| The same, with wind noise as loud as the engine | Shown 91.9 %; 97.0 % of those within 5 % |
+| The same, with wind noise as loud as the engine | Shown 91.9 %; 96.5 % of those within 5 % |
 | Changing engine speed, quiet | Shown 80 %; 87 % of those within 5 % |
 
 The engine clips come from the [Procedural Engine Sounds Dataset](https://arxiv.org/abs/2603.07584) (synthesised from analysis of real engines; CC BY-NC 4.0). None of it is in this app or repository. Some of its speed labels contradict the sound; those were corrected from the sound or left out.

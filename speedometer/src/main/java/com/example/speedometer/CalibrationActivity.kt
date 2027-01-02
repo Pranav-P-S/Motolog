@@ -18,7 +18,7 @@ import kotlin.math.roundToInt
 class CalibrationActivity : Activity() {
     private val prefs = App.tracker.prefs
     private val main = Handler(Looper.getMainLooper())
-    private val mic by lazy { EngineMic(this, ::hear) }
+    private val mic by lazy { EngineMic(this) }
     private val sound = FloatArray(SECONDS * SOUND_RATE)
     private var filled = 0 // microphone thread only, while recording
     private var rpm = 0f
@@ -62,7 +62,7 @@ class CalibrationActivity : Activity() {
         }
         rpm = typed
         filled = 0
-        if (!mic.start()) {
+        if (!mic.start(::hear)) {
             status.setText(R.string.microphone_busy)
             return
         }

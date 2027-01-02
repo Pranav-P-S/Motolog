@@ -39,7 +39,7 @@ fun calibrate(sound: FloatArray, statedRpm: Float): Calibration {
 
     // Dashboards are a few percent off and hands are not steady, so find the exact speed nearby.
     val rpm = candidates(statedRpm).maxBy { fit(mean, it) }
-    if (fit(mean, rpm) < MIN_FIT) return Calibration.TooFaint
+    if (fit(mean, rpm) < MIN_FIT || harmonics(mean, rpm) < MIN_HARMONICS) return Calibration.TooFaint
     val perBlock = blocks.map { block -> candidates(rpm).maxBy { fit(block, it) } }.sorted()
     val spread = perBlock[perBlock.size * 4 / 5] - perBlock[perBlock.size / 5]
     if (spread > MAX_SPREAD * rpm) return Calibration.Unsteady
@@ -65,8 +65,17 @@ internal fun fit(spectrum: FloatArray, rpm: Float): Float = SPACINGS.maxOf { spa
     if (n < 3) 0f else sum / sqrt(n.toFloat())
 }
 
+/** How many orders stand out at this engine speed. An engine has several; a horn, whistle or hum has one or two. */
+private fun harmonics(spectrum: FloatArray, rpm: Float): Int = SPACINGS.maxOf { spacing ->
+    (spacing..ORDERS step spacing).count { order ->
+        spectrum.at(order * cycleHz(rpm)) - spectrum.at((order + 0.5f * spacing) * cycleHz(rpm)) > CLEAR
+    }
+}
+
 private val SPACINGS = intArrayOf(1, 2, 3, 4, 5, 6, 8)
 private const val MIN_FIT = 0.6f
+private const val MIN_HARMONICS = 3
+private const val CLEAR = 1f // e times the power of the gap beside it
 private const val MAX_SPREAD = 0.05f
 
 /** What to listen for at every engine speed, pieced together from the calibrated ones. */

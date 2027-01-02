@@ -160,6 +160,42 @@ class EngineSoundTest {
     }
 
     @Test
+    fun `refuses to calibrate on a single tone`() {
+        val random = Random(5)
+        for (hz in listOf(150.0, 300.0, 440.0, 456.0, 1000.0, 1900.0)) for (noise in listOf(0.0, 0.01)) {
+            val tone = FloatArray(6 * SOUND_RATE) {
+                (0.1 * sin(2 * PI * hz * it / SOUND_RATE) + noise * random.nextGaussian()).toFloat()
+            }
+            for (rpm in listOf(800f, 2000f, 5000f)) {
+                assertTrue("$hz Hz, noise $noise at $rpm rpm", calibrate(tone, rpm) !is Calibration.Heard)
+            }
+        }
+    }
+
+    @Test
+    fun `listens to sound in pieces of any size`() {
+        val synth = Synth(Engine.SINGLE, 3)
+        val sample = calibrate(synth.play(6.0, 0.0) { 3000.0 }, 3000f) as Calibration.Heard
+        var readings = 0
+        var last: Float? = null
+        val listener = EngineListener(EngineProfile(listOf(sample.sample))) {
+            readings++
+            last = it
+        }
+        val sound = synth.play(4.0, 0.0) { 3000.0 }
+        val sizes = intArrayOf(1, 441, 442, 4095, 4096, 5000)
+        var at = 0
+        var piece = 0
+        while (at < sound.size) {
+            val n = minOf(sizes[piece++ % sizes.size], sound.size - at)
+            listener.hear(sound.copyOfRange(at, at + n), n)
+            at += n
+        }
+        assertEquals((sound.size - EngineSpectrum.SIZE) / (EngineSpectrum.SIZE / 4) + 1, readings)
+        assertEquals(3000f, last!!, 90f)
+    }
+
+    @Test
     fun `notices a mistyped speed`() {
         for (engine in listOf(Engine.SINGLE, Engine.PARALLEL_TWIN, Engine.TRIPLE, Engine.FOUR)) {
             val good = profile(engine, 1400, 3000, 5000)
